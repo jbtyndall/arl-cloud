@@ -64,7 +64,7 @@ Parameters:
     Default: python3.12
   LogRetentionDays:
     Type: Number
-    Default: 14
+    Default: 30
 
 Conditions:
   HasBackupEmail: !Not [!Equals [!Ref BackupAlertEmail, ""]]

@@ -61,6 +61,30 @@ Limits:
 
 Rollout: it is in `dry-run` now. Force an alarm to confirm the dry-run email (`aws cloudwatch set-alarm-state` on `its-fw2-instance-status-failed`), then set `enabled`. Note a forced alarm in `enabled` mode will really restart the firewall if the guards pass.
 
+## Reviewing what the remediator did
+
+The remediator logs one `Evaluated a firewall alarm` line for every ALARM notification, with the alarm, instance, mode, action (`would-restart`, `restart`, or `skip`), and reason. In `dry-run` it also emails each would-restart. A quiet log means no alarm reached ALARM, not that the monitor is broken. Review these every few days while in `dry-run`, and before changing the mode to `enabled`.
+
+Every evaluation the remediator made (Git Bash or PowerShell):
+
+```
+MSYS_NO_PATHCONV=1 aws logs filter-log-events --profile arl-its-govcloud --region us-gov-west-1 --log-group-name /aws/lambda/its-firewall-monitor-remediator --filter-pattern "Evaluated" --query "events[].message" --output text
+```
+
+In PowerShell, drop the `MSYS_NO_PATHCONV=1 ` prefix.
+
+Alarm state changes for the last two weeks (CloudWatch keeps about 14 days of alarm history). This shows alarms that flapped even when the remediator skipped them:
+
+```
+aws cloudwatch describe-alarm-history --profile arl-its-govcloud --region us-gov-west-1 --history-item-type StateUpdate --max-records 100 --query "AlarmHistoryItems[?contains(AlarmName,'its-')].[Timestamp,AlarmName,HistorySummary]" --output text
+```
+
+What to look for before enabling:
+
+- Management alarms flapping, which points to a probe problem and not a firewall problem.
+- `its-security-tgw-traffic-dropped` firing overnight when traffic is idle.
+- Any `would-restart` on a firewall that was healthy, or any case where the active firewall would have been restarted by a management alarm (the code should skip those).
+
 ## Architecture
 
 ### Components
@@ -143,7 +167,7 @@ flowchart LR
 - **Notifier and remediator are separate functions.** The notifier can only send email. Only the remediator can stop and start instances, and only the two firewall instances. A bug or timeout in the restart logic (up to about 12 minutes) cannot block alerts. The notifier does not read the mode switch, so alarm emails continue when auto-restart is `disabled`.
 - **Alarm text lives on the alarm.** Each alarm description carries "what it means and what to do". The notifier only formats it, so operators can read the same guidance in the CloudWatch console.
 - **The remediator holds no state.** A stop and start resets the instance `LaunchTime`, which is the loop guard. No database is needed.
-- **Logging.** All Lambdas write the standard ARL log format. Every stop and start is logged at INFO with the instance ID and state change. Log groups keep 14 days.
+- **Logging.** All Lambdas write the standard ARL log format. Every stop and start is logged at INFO with the instance ID and state change. Log groups keep 30 days.
 
 ### Security and access
 
@@ -220,6 +244,32 @@ To add a backup email that receives the raw alarm without SES or Lambda, add `--
    aws logs tail /aws/lambda/its-firewall-monitor-notifier --profile arl-its-govcloud --region us-gov-west-1 --since 15m
    ```
 
+## Changing log retention
+
+The stack's log groups are set by the `LogRetentionDays` parameter (default 30). To change it for the whole stack, redeploy with the new value and pass the recipient list explicitly too (see Deploy):
+
+```
+aws cloudformation deploy --profile arl-its-govcloud --region us-gov-west-1 --stack-name arl-monitoring-firewall --template-file monitoring/packaged.yaml --capabilities CAPABILITY_NAMED_IAM --parameter-overrides AlertToAddresses=jbt8@arl.psu.edu,jbt8@psu.edu LogRetentionDays=60
+```
+
+To change one log group right now without a redeploy (the next redeploy will reset it to the stack value):
+
+```
+MSYS_NO_PATHCONV=1 aws logs put-retention-policy --profile arl-its-govcloud --region us-gov-west-1 --log-group-name /aws/lambda/its-firewall-monitor-remediator --retention-in-days 60
+```
+
+Check the current retention of all the stack's log groups:
+
+```
+MSYS_NO_PATHCONV=1 aws logs describe-log-groups --profile arl-its-govcloud --region us-gov-west-1 --log-group-name-prefix /aws/lambda/its-firewall-monitor --query "logGroups[].[logGroupName,retentionInDays]" --output text
+```
+
+```
+MSYS_NO_PATHCONV=1 aws logs describe-log-groups --profile arl-its-govcloud --region us-gov-west-1 --log-group-name-prefix /its/firewall-monitoring --query "logGroups[].[logGroupName,retentionInDays]" --output text
+```
+
+In PowerShell, drop the `MSYS_NO_PATHCONV=1 ` prefix. CloudWatch accepts only fixed retention values (for example 1, 3, 5, 7, 14, 30, 60, 90, 180, 365).
+
 ## Known limits and caveats
 
 - **SES sandbox.** arl-its is in the SES sandbox, so every recipient must be a verified identity. The domain identity is `FAILED`. Verified identities are `aws@arl.psu.edu` (sender), `jbt8@arl.psu.edu`, and `jbt8@psu.edu`. See `docs/Centralized-SES-Email-Sending.md`.
@@ -230,4 +280,4 @@ To add a backup email that receives the raw alarm without SES or Lambda, add `--
 - **Idle overnight traffic.** If the Security VPC is truly idle, `its-security-tgw-traffic-dropped` can fire falsely. The healthy baseline observed was several GB per hour. Tune `MinimumTgwBytesIn` if needed.
 - **Lambda runtime.** The template defaults to `python3.12`, which works in GovCloud Lambda. The account's older functions use 3.8 and 3.9.
 - **Unit tests use mocks.** Tests do not touch AWS. Install boto3 locally to run them (`pip install boto3`).
-- **Retention.** The stack's log groups keep 14 days. The older `/aws/vpc/flowlogs-paloalto-troubleshooting` group still has no retention and is not managed here.
+- **Retention.** The stack's log groups keep 30 days (`LogRetentionDays`). The older `/aws/vpc/flowlogs-paloalto-troubleshooting` group is not managed here. It was set to 90 days on 2026-11-27.

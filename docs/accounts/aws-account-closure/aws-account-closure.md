@@ -1,0 +1,76 @@
+# AWS Account Closure
+
+Last updated: 2026-11-28
+
+When a project with an associated AWS account is completed, if there is to be no further sustaining activity supported by overhead funds, the project account should be closed. GovCloud accounts are closed by closing their underlying commercial account.
+
+References:
+
+- Closing an AWS GovCloud Account: https://docs.aws.amazon.com/govcloud-us/latest/UserGuide/Closing-govcloud-account.html
+- Close Your AWS Account: https://aws.amazon.com/premiumsupport/knowledge-center/close-aws-account/
+
+## Preparation
+
+All assets, particularly any cost-carrying services, must be deleted from the GovCloud account. When the commercial account is closed, it goes into a 90-day suspended state during which it can be re-opened if needed. During this 90-day hold, the GovCloud account is still active and accessible and will continue to generate charges if there are any active services. Besides services that were actively used in the duration of the project, supporting infrastructure such as the Transit Gateway attachment, the project VPC, any local AMIs stored in the account, S3 buckets, etc. must be cleaned up. Examine the spend reports of the account in Kion to identify all objects generating charges.  If the AWS Support Plan was upgraded, also remember to downgrade to the Basic Support Plan (from the Commercial account).
+
+If any assets are to be preserved, they can be downloaded, copied to another account, or exported (for example EC2 instances or AMIs using the VM import/export process).
+
+An "Archive" OU in Kion exists to facilitate the close-out process.
+
+### Required role for cleanup
+
+The `ARL-Guardrails-Global` SCP (GovCloud and commercial) blocks several actions that closure needs. The standard `AdministratorAccess` SSO role is not exempt. Use `CT-GlobalAdmin` (Kion short-term keys) or `ARL-ITSCloudAdminRole` for any step that hits an explicit deny. Exempt principals are `ARL-ITSCloudAdminRole`, `CT-GlobalAdmin`, `arl-compliance/*`, `cloudtamer-service-role`, and `stacksets-exec-*`. The blocked actions include:
+
+- `ec2:DeleteFlowLogs`, which makes deleting a project VPC stack fail partway through
+- `logs:DeleteLogGroup` on `/arl/*`, `ARL-Base-*`, and `/aws/lambda/ARL-Compliance-*`
+- `guardduty:StopMonitoringMembers`
+- `config:DeleteConfigRule` and related Config actions
+
+The root user is also not exempt from the logging and log group denies. It is exempt from the account-settings deny, so closing the account as root works.
+
+The account closure process should not be started until the month AFTER the project resources have been deleted, so that usage during the final month is still charged to the project's normal funding source.
+
+## Process
+
+1. Ensure the project users have no further need to access the account and that all account resources were cleaned up in the prior billing period.
+2. Delete the account-specific inputs (Description/Metadata) from the Splunk Add-On for AWS configuration in the Splunk Heavy Forwarder AWS instance(s).
+3. Remove all non-inherited Cloud Access roles from the project. If they are not used elsewhere, delete the associated groups:
+   - Delete the SAML group mapping in Kion from Users → Identity Management Systems → Okta → User Group Associations
+   - Delete the Kion group(s) from Users → User Groups
+   - Delete the AD group(s)
+4. Move the entire project to the Archive OU in Kion.
+   - Choose to "Remove all inherited Cloud Rules" This will cleanly break down the Cloud Rules and associated CloudFormation templates, and cloud access roles which do not need to be preserved on an account undergoing closure, and will restrict access to just global admins. If the account being closed was one of several on a project and not all are being closed, then create a new project under the Archived OU and only move the closing project there.
+   - Choose to "Preserve financial history on the current OU" - this will archive the project in its current OU to preserve its history, and will create a new one in the Archive OU.
+   - Create a spend plan to cover the current month +3 (so a 4-month period), with a small amount (ex: $10) to cover any residual monitoring charges during the closure period.
+5. Complete the removal of any remaining resources not directly tied to the remaining compliance rules of the Archive OU.
+   - CloudFormation stacks in all US regions, except for the cloudformation-service-role stack (the cloudtamer-service-role stack in GovCloud)
+   - Terminate EC2 instances first. Manually created security groups (for example `launch-wizard-*`) are not part of the VPC stack and block its deletion, so delete them before deleting the stack.
+   - Empty and delete all S3 buckets. Buckets with versioning must have every object version and delete marker removed. `delete-objects` accepts at most 1,000 keys per call, so delete in batches of 500 and repeat until the bucket is empty. A single listing page can contain only delete markers, so do not stop at the first page with no versions.
+   - Delete all CloudWatch Log Groups in all US regions (requires `CT-GlobalAdmin` for the protected prefixes above)
+   - A tool like aws-nuke or cloud-nuke can help clean up the remaining resources, but for a typical project account a handful of explicit deletes is more predictable
+6. Suspend GuardDuty for the account being closed. GuardDuty is administered from the ITS Shared Services accounts, so this must run there as `CT-GlobalAdmin` or `ARL-ITSCloudAdminRole`. Open GuardDuty, go to Accounts, select the account being closed, and Suspend. Repeat for every US region on each side:
+   - GovCloud: ARL-ITS (890884507059), regions us-gov-west-1 and us-gov-east-1, for the GovCloud account
+   - Commercial: ARL-ITS (808000717462), regions us-east-1, us-east-2, us-west-1, and us-west-2, for the commercial account
+   - CLI equivalent per region: `aws guardduty stop-monitoring-members --detector-id <id> --account-ids <account-id>`. A suspended member shows as `Disabled`.
+   - The Firewall Manager admin account is also 890884507059 (see the next step).
+6a. Remove the GovCloud account from Firewall Manager policy scope. The `SecurityGroup-Audit` policy applies to every account in the organization and deploys an `FMManagedSGContentAuditConfigRule...` Config rule into each member account. Add the account to the policy's exclude list from the Firewall Manager admin account (890884507059). The rule cannot be deleted from inside the member account. After the exclusion, Firewall Manager removed the rule on its own (verified for 699132915126 in us-gov-west-1). If it lingers, it is idle without a Config recorder and does not need to block closure.
+7. Log into the commercial account AWS Console using the root user (primary account email) by performing a password reset on the account.
+   - Delete any remaining CloudFormation stacks in all US regions, except for the cloudformation-service-role stack
+   - Empty and delete all S3 buckets, if any
+   - Delete all CloudWatch Log Groups in all US regions. Groups matching `ARL-Base-*`, `/arl/*`, or `ARL-Compliance-*` cannot be deleted by the root user. Use `CT-GlobalAdmin` or `ARL-ITSCloudAdminRole`.
+   - If the account had a paid support plan, cancel it (revert to Developer support)
+8. Click the account menu in the top-right and choose My Account.
+9. Scroll to the Close Account section at the bottom of the page. Review and acknowledge all of the checkboxes, then click Close Account.
+
+  ![](images/aws-account-closure-01.png)
+
+After the post-closure period has lapsed and the account is completely closed (should show as "Inaccessible" in Kion), do the following:
+
+1. Delete the account from Kion and archive the project.
+2. In the commercial partition, StackSet instances for the closed account will now show up as invalid and interfere with future StackSet operations. Run the following AWSCLI commands against the ITS Shared Services commercial account to delete the CloudFormation StackSet instances from the closed account. Replace "123456789012" with the 12-digit commercial account number of the closed account. Kion shows the linked commercial account ID on the GovCloud account's detail page. Run the commands for every region the StackSets are deployed in, not only us-east-2. Note if you run the following from the ARLPSU org root account, omit the "--call-as DELEGATED_ADMIN" option.
+
+```
+aws cloudformation delete-stack-instances --call-as DELEGATED_ADMIN --stack-set-name ARL-Default-Roles --accounts 123456789012 --regions us-east-2 --retain-stacks
+aws cloudformation delete-stack-instances --call-as DELEGATED_ADMIN --stack-set-name ARL-Compliance-CloudTrail --accounts 123456789012 --regions us-east-2 --retain-stacks
+aws cloudformation delete-stack-instances --call-as DELEGATED_ADMIN --stack-set-name ARL-Compliance-DeleteDefaultVPCs --accounts 123456789012 --regions us-east-2 --retain-stacks
+```
