@@ -2,7 +2,7 @@
 
 Last updated: 2026-11-29
 
-Status: **Applied at Root 2026-11-29** after the sandbox test passed. Live p-fk8c2yj2 matches the export `aws/govcloud/scps/ARL-Guardrails-Global.json`, and the retest at Root denied the bypass. The export `ARL-Guardrails-Global.json` was updated to match. The temporary test SCP and StackSet are deleted. Still to do: delete the retest role `stacksets-exec-test` in ARL-ITS-Sandbox (needs `OrganizationAccountAccessRole`, because the fix now blocks the SSO admin), and tell Cybersecurity and ITS. The write log is in `centralized-ses-email-sending.md` Section 10.
+Status: **Applied at Root 2026-11-29** after the sandbox test passed. Live p-fk8c2yj2 matches the export `aws/govcloud/scps/ARL-Guardrails-Global.json`, and the retest at Root denied the bypass. The export `ARL-Guardrails-Global.json` was updated to match. The temporary test SCP and StackSet are deleted. The retest role `stacksets-exec-test` was deleted in ARL-ITS-Sandbox through `OrganizationAccountAccessRole` (the fix blocks the SSO admin), and a read-only check confirmed it is gone. Cybersecurity and ITS have been told. The `stacksets-exec-aab626…` role that remains in the sandbox is created by StackSets on each deploy, so leave it. The write log is in `centralized-ses-email-sending.md` Section 10.
 
 ## Test results (2026-11-29)
 
