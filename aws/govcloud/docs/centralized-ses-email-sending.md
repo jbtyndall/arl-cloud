@@ -4,10 +4,10 @@
 |---|---|
 | **Owner** | John Tyndall |
 | **Status** | Draft. Discovery in progress, no controls applied yet |
-| **Last updated** | 2026-11-23 |
+| **Last updated** | 2026-11-29 |
 | **Region** | `us-gov-west-1` (AWS GovCloud US-West) |
 | **Sending domain** | `aws.arl.psu.edu` |
-| **Related ticket** | [IT-217679](https://help.arl.psu.edu/projects/IT/issue/IT-217679), DNS Records Request for new subdomain `aws.arl.psu.edu` (SES DKIM, MAIL FROM, and DMARC records). Submitted about 4 months ago, pending Cybersecurity approval |
+| **Related ticket** | [IT-217679](https://help.arl.psu.edu/projects/IT/issue/IT-217679), DNS Records Request for new subdomain `aws.arl.psu.edu` (SES DKIM, MAIL FROM, and DMARC records). Submitted about 4 months ago. ITS created the six records and SES verified the domain on 2026-11-29 (Section 10) |
 
 ---
 
@@ -181,7 +181,7 @@ Captured 2026-11-22 around 22:51 UTC (`arl-its-govcloud`) and 2026-11-23 around 
 | Accounts in org | 20, all active, no OUs |
 | SCPs | `FullAWSAccess`, `ARL-Guardrails-Global` (attached at Root), `ARL-Guardrails-DenyIGW` |
 | `ARL-Guardrails-Global` | Protects logging, monitoring, roles, account settings, and RAM sharing. **Contains no SES statements** |
-| Domain identity `aws.arl.psu.edu` | Exists. Verification `FAILED`, DKIM `FAILED`, MAIL FROM `FAILED`. Expected, since the DNS records do not exist yet |
+| Domain identity `aws.arl.psu.edu` | Exists. Was `FAILED` for verification, DKIM, and MAIL FROM because the DNS records did not exist. **Verification, DKIM, and MAIL FROM are all `SUCCESS` as of 2026-11-29** after ITS created the records and the checks were retried (Section 10) |
 | DKIM tokens on the identity | Match the three CNAMEs in the DNS ticket, so the ticket can be fulfilled as submitted |
 | Identity sending policy | None at first (`Policies: {}`). **Applied 2026-11-23 15:23 UTC**, see Section 10 |
 | SES account | Sandbox (production access not enabled). Quota 200 per 24 hours, 1 per second |
@@ -229,7 +229,7 @@ The person who built this left no documentation, so this was worked out from the
 Each step is approved before it runs. Completed steps are crossed out. Every change to AWS is logged in Section 10.
 
 1. ~~**Survey the other accounts** for existing SES use (Section 3).~~ Done 2026-11-23, no existing senders (Section 4.1).
-2. **DNS:** Cybersecurity creates the six records from the ticket. Confirm the identity moves to `SUCCESS` for verification, DKIM, and MAIL FROM.
+2. ~~**DNS:** Cybersecurity creates the six records from the ticket. Confirm the identity moves to `SUCCESS` for verification, DKIM, and MAIL FROM.~~ Done 2026-11-29. All six records resolve publicly and all three statuses are `SUCCESS`. SES had already given up (`FAILED`), so verification had to be retried in the console (Section 10).
 3. ~~**Identity policy** on `aws.arl.psu.edu` (Section 6.1).~~ Done 2026-11-23 (Section 10).
 4. **Event destination** on the configuration set, sent to CloudWatch. Make it the identity's default configuration set. Add alarms on bounce and complaint rate.
 5. **SCP rollout** (Section 6.2):
@@ -393,7 +393,7 @@ Allow test result (2026-11-23 15:58 UTC), same account (`ARL-ITS-Sandbox`), same
 
 Both calls ran in the same account under the same SCP, and only the principal's name differed. The administrator role has full permissions, so the denial can only come from a guardrail that checks the role name, and the matching role passed it. The denial message does not name the SCP, so this is strong evidence rather than a direct statement from AWS. Detaching the SCP and repeating the call would make it conclusive.
 
-What this test did **not** cover: the send used the sandbox account's own (nonexistent) identity, not the `ARL-ITS` identity. So it shows the SCP pattern lets an approved role through. It does not show that a role in another account can send through `aws.arl.psu.edu` using the identity policy. That needs the domain verified (DNS ticket) and a send with `FromEmailAddressIdentityArn` set.
+What this test did **not** cover: the send used the sandbox account's own (nonexistent) identity, not the `ARL-ITS` identity. So it shows the SCP pattern lets an approved role through. It does not show that a role in another account can send through `aws.arl.psu.edu` using the identity policy. That needs the domain verified (done 2026-11-29) and a send with `FromEmailAddressIdentityArn` set.
 
 ### 8.2 SES is outbound only
 
@@ -423,14 +423,14 @@ For each capture, include a timestamp. In PowerShell run `Get-Date -Format o` be
 - [ ] Trail status and event selectors
 - [ ] Configuration set event destination
 - [ ] CloudWatch alarms on bounce and complaint rates
-- [ ] DNS verification (`SUCCESS` for DKIM and MAIL FROM)
+- [x] DNS verification (`SUCCESS` for verification, DKIM, and MAIL FROM, confirmed 2026-11-29)
 
 ---
 
 ## 9. Open items
 
 1. ~~Survey other accounts for current SES use.~~ Done (Section 4.1). No accounts have SES identities in either GovCloud region.
-2. **DNS ticket** ([IT-217679](https://help.arl.psu.edu/projects/IT/issue/IT-217679)) is waiting on the evidence in Section 8. The evidence package is in `aws/govcloud/ses/evidence/2026-11-23/`.
+2. ~~**DNS ticket** ([IT-217679](https://help.arl.psu.edu/projects/IT/issue/IT-217679)).~~ Records created and verified 2026-11-29. Tell ITS the ticket can be resolved. The evidence package is in `aws/govcloud/ses/evidence/2026-11-23/`.
 3. **Confirm sender needs.** Ask the researchers what they send and how, to see whether cross-account sending works for them (Section 2.4).
 4. **Production access** request for SES.
 5. **Test identities** `aws@arl.psu.edu` and `jbt8@arl.psu.edu`: decide whether to delete.
@@ -472,6 +472,13 @@ The sandbox allow test. Times are when each step started. The role and its inlin
 [2026-11-23 15:57:45] [INFO]  Assumed a role in ARL-ITS-Sandbox from the management account. Role=OrganizationAccountAccessRole Session=ses-scp-test Duration=900s PerformedBy=jh.jbt8@arl.psu.edu
 [2026-11-23 15:57:51] [INFO]  Created an IAM role and inline policy in ARL-ITS-Sandbox. RoleName=ARL-SES-Sender-Test PolicyName=AllowSesSend Changes=Role: (none) -> ARL-SES-Sender-Test (trusts the SSO AdministratorAccess role; allows ses:SendEmail and ses:SendRawEmail) PerformedBy=OrganizationAccountAccessRole
 [2026-11-23 15:58:12] [INFO]  Deleted an IAM role and inline policy in ARL-ITS-Sandbox. RoleName=ARL-SES-Sender-Test PolicyName=AllowSesSend Changes=Role: ARL-SES-Sender-Test -> (none) PerformedBy=OrganizationAccountAccessRole. Confirmed gone at 15:58:26
+```
+
+DNS verification retries. ITS created the six records from Section 6.4 on or before 2026-11-29. SES had already marked the identity `FAILED` and does not recheck on its own. The times come from CloudTrail event history:
+
+```
+[2026-11-29 13:48:39] [INFO]  Retried DKIM and domain verification on an SES identity from the console after ITS created the DNS records. Identity=aws.arl.psu.edu Account=890884507059 Region=us-gov-west-1 Changes=Verification: FAILED -> PENDING -> SUCCESS, DKIM: FAILED -> PENDING -> SUCCESS PerformedBy=jh.jbt8@arl.psu.edu CloudTrailEvent=VerifyDomainDkim
+[2026-11-29 13:58:32] [INFO]  Retried the custom MAIL FROM check on an SES identity from the console by re-saving the same settings. Identity=aws.arl.psu.edu Account=890884507059 Region=us-gov-west-1 Changes=MAIL FROM status: FAILED -> SUCCESS (MailFromDomain=bounce.aws.arl.psu.edu and BehaviorOnMxFailure=USE_DEFAULT_VALUE unchanged) PerformedBy=jh.jbt8@arl.psu.edu CloudTrailEvent=PutEmailIdentityMailFromAttributes
 ```
 
 Local-only changes on the admin workstation (not AWS). These times are **local (Eastern)**, not UTC, and only the backup time is exact. The others are approximate, so no seconds are shown:
