@@ -464,7 +464,7 @@ For each capture, include a timestamp. In PowerShell run `Get-Date -Format o` be
 
 - [ ] Identity policy (CLI output and console)
 - [ ] SCP content and targets (Organizations console)
-- [x] Negative and positive send tests (sandbox 2026-11-23, cross-account 2026-11-29). CloudTrail `SendEmail` events not yet captured
+- [x] Negative and positive send tests (sandbox 2026-11-23, cross-account 2026-11-29). CloudTrail lookup on 2026-11-29 found no `SendEmail` events in ARL-ITS or ARL-ITS-Sandbox (see Section 10)
 - [ ] Receipt rule set check
 - [ ] Trail status and event selectors
 - [ ] Configuration set event destination
@@ -553,7 +553,7 @@ Researcher-account test, 2026-11-29. Not yet confirmed in CloudTrail. Role chang
 [2026-11-29 14:44:30] [INFO]  Deleted an IAM role and inline policy in ARL-ITS-Sandbox. RoleName=ARL-SES-Sender-Test PolicyName=send-as-sandbox-only Changes=Role: ARL-SES-Sender-Test -> (none) PerformedBy=OrganizationAccountAccessRole Session=ses-xacct-test2
 ```
 
-Script test, 2026-11-29. `Add-SesSenderRole.ps1`, `Add-SesRecipient.ps1`, and `Undo-SesOnboarding.ps1` were run live against `ARL-ITS-Sandbox` (882729674333). Each assumed `OrganizationAccountAccessRole` from the management account (sessions `ses-onboard-9b0c0e36`, `ses-recipient-add-064fb9e0`, `ses-offboard-bff05c24`, `ses-recipient-remove-a9db2b40`). The test recipient `jbt8+sestest@arl.psu.edu` was never verified. The existing `jbt8@arl.psu.edu` identity was not touched. **Not yet confirmed in CloudTrail.** Script times are UTC:
+Script test, 2026-11-29. `Add-SesSenderRole.ps1`, `Add-SesRecipient.ps1`, and `Undo-SesOnboarding.ps1` were run live against `ARL-ITS-Sandbox` (882729674333). Each assumed `OrganizationAccountAccessRole` from the management account (sessions `ses-onboard-9b0c0e36`, `ses-recipient-add-064fb9e0`, `ses-offboard-bff05c24`, `ses-recipient-remove-a9db2b40`). The test recipient `jbt8+sestest@arl.psu.edu` was never verified. The existing `jbt8@arl.psu.edu` identity was not touched. **CloudTrail:** only the `CreateRole` event (15:36:45 UTC, session `ses-onboard-9b0c0e36`, ARL-ITS-Sandbox) has been looked up and it matches. The other events have not been checked. Script times are UTC:
 
 ```
 [2026-11-29 15:36:45] [INFO]  Created an IAM role in ARL-ITS-Sandbox. RoleName=ARL-SES-Sender-Test Changes=Role: (none) -> ARL-SES-Sender-Test PerformedBy=OrganizationAccountAccessRole Session=ses-onboard-9b0c0e36
@@ -566,6 +566,35 @@ Script test, 2026-11-29. `Add-SesSenderRole.ps1`, `Add-SesRecipient.ps1`, and `U
 ```
 
 The 15:37:29 send from `other@aws.arl.psu.edu` was denied (`AccessDeniedException`, naming the recipient identity in the sending account) and changed nothing. A rerun of `Undo-SesOnboarding.ps1` logged WARN for the missing role and identity and changed nothing. A check afterward showed no `ARL-SES-Sender*` roles and only `jbt8@arl.psu.edu` in SES.
+
+User-guide example test, 2026-11-29. `Add-SesSenderRole.ps1` created `ARL-SES-Sender-Alerts` in `ARL-ITS-Sandbox` (run ID `3477d7f0`). The exact `aws sesv2 send-email` command from the user guide was then run with that role's credentials (session `guide-example-test`). `Undo-SesOnboarding.ps1` removed the role (run ID `d6dabf68`). No recipient identity was created or removed. `jbt8@arl.psu.edu` was already verified. Times are UTC. Not yet confirmed in CloudTrail.
+
+```
+[2026-11-29 17:10:58] [INFO]  Created an IAM role in ARL-ITS-Sandbox. RoleName=ARL-SES-Sender-Alerts Changes=Role: (none) -> ARL-SES-Sender-Alerts PerformedBy=OrganizationAccountAccessRole
+[2026-11-29 17:10:59] [INFO]  Added an inline policy to an IAM role in ARL-ITS-Sandbox. RoleName=ARL-SES-Sender-Alerts PolicyName=send-as-alerts Changes=Policy: (none) -> send-as-alerts (ses:FromAddress=alerts@aws.arl.psu.edu) PerformedBy=OrganizationAccountAccessRole
+[2026-11-29 17:13:13] [INFO]  Send: SES accepted a message from ARL-SES-Sender-Alerts in ARL-ITS-Sandbox. From=alerts@aws.arl.psu.edu To=jbt8@arl.psu.edu MessageId=010a01a2284be874-782adff5-28fd-4544-9593-22cb7cb0b49a-000000 Session=guide-example-test
+[2026-11-29 17:17:04] [INFO]  Deleted an inline policy in ARL-ITS-Sandbox. RoleName=ARL-SES-Sender-Alerts Changes=Policy: send-as-alerts -> (none) PerformedBy=OrganizationAccountAccessRole
+[2026-11-29 17:17:07] [INFO]  Deleted an IAM role in ARL-ITS-Sandbox. RoleName=ARL-SES-Sender-Alerts Changes=Role: ARL-SES-Sender-Alerts -> (none) PerformedBy=OrganizationAccountAccessRole
+```
+
+Two earlier attempts at 17:11:18 and 17:12:52 failed on the client side before reaching SES (an empty `AWS_PROFILE` and a trailing carriage return in the session token from `aws.exe` in Git Bash) and changed nothing.
+
+CloudTrail lookup, 2026-11-29 about 17:05 UTC, read-only. `lookup-events` for `SendEmail` between 14:00 and 16:30 UTC returned no events in ARL-ITS (890884507059) or ARL-ITS-Sandbox. This is consistent with the Section 4 note that CloudTrail does not record individual sends, but that is still unverified against the SES documentation (item 9).
+
+`ProtectRoles` bypass test, 2026-11-29, ARL-ITS-Sandbox, run as the SSO admin `AWSReservedSSO_AdministratorAccess` (jh.jbt8@arl.psu.edu). Times are UTC. Everything was cleaned up and a `list-roles` check afterward showed neither role:
+
+```
+[2026-11-29 17:24:38] [INFO]  Created an IAM role. Account=882729674333 Changes=Role: (none) -> stacksets-exec-test
+[2026-11-29 17:24:40] [INFO]  Attached a managed policy. Role=stacksets-exec-test Changes=Policy: (none) -> AdministratorAccess
+[2026-11-29 17:24:43] [INFO]  Created an IAM role. Account=882729674333 Changes=Role: (none) -> ARL-Test-Bypass
+[2026-11-29 17:25:02] [INFO]  Put an inline policy. Role=ARL-Test-Bypass Changes=Policy: (none) -> t (via a stacksets-exec-test session)
+[2026-11-29 17:25:04] [INFO]  Deleted an inline policy. Role=ARL-Test-Bypass Changes=Policy: t -> (none)
+[2026-11-29 17:25:06] [INFO]  Deleted an IAM role. Changes=Role: ARL-Test-Bypass -> (none)
+[2026-11-29 17:25:08] [INFO]  Detached a managed policy. Role=stacksets-exec-test Changes=Policy: AdministratorAccess -> (none)
+[2026-11-29 17:25:10] [INFO]  Deleted an IAM role. Changes=Role: stacksets-exec-test -> (none)
+```
+
+Result: the SSO admin's `PutRolePolicy` on `ARL-Test-Bypass` at about 17:24:50 was denied by `ARL-Guardrails-Global` (p-fk8c2yj2), but the same call from a self-created `stacksets-exec-test` session succeeded. Any account administrator can bypass `ProtectRoles`, and every other statement that exempts `stacksets-exec-*`, by creating a role with that name. Not fixed yet. Proposed fix: add `arn:*:iam::*:role/stacksets-exec-*` to the `ProtectRoles` Resource list, after testing in the sandbox that StackSets still work.
 
 Failed and denied attempts on 2026-11-29 changed nothing: sends at 14:10:25, 14:10:30, 14:19:49, 14:20:13, and 14:44:15 (Section 8.1). The first round of role deletions was confirmed by a `list-roles` query at about 14:20:40 that returned no `ARL-SES-Sender*` or `ARL-Test*` roles. The 14:44:30 deletion was confirmed the same way.
 
