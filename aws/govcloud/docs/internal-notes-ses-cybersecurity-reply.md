@@ -1,6 +1,6 @@
 # Internal notes: SES reply to Cybersecurity (do not send)
 
-Companion to `Reply-to-Cybersecurity-SES.md`. The reply answers Damian's three questions and nothing else. This file holds everything that was deliberately left out, why, and what to do about it. Written 2026-11-23.
+Companion to `reply-to-cybersecurity-ses.md`. The reply answers Damian's three questions and nothing else. This file holds everything that was deliberately left out, why, and what to do about it. Written 2026-11-23.
 
 ## Decisions before you send
 
@@ -14,11 +14,11 @@ Companion to `Reply-to-Cybersecurity-SES.md`. The reply answers Damian's three q
 
 | Cut | Why it is not in the reply | Where to find it |
 |---|---|---|
-| Org-wide survey (20 accounts, both regions, no SES anywhere) | Not asked | `docs/Centralized-SES-Email-Sending.md`, Section 4.1 |
+| Org-wide survey (20 accounts, both regions, no SES anywhere) | Not asked | `aws/govcloud/docs/centralized-ses-email-sending.md`, Section 4.1 |
 | Offer to turn on SES event publishing | Not asked, and it invites scope | Section 9 of the design doc |
 | Known gaps: DMARC `p=none`, SES sandbox, two leftover test identities, account-level trail | Not asked | Section 9 |
 | Plan to attach the SCP org-wide | Not asked | Section 5 |
-| Exact limits of the SCP test (denial message does not name the SCP, cross-account send untested) | Not asked | Below, and `docs/Centralized-SES-Email-Sending.md`, Section 8.1 |
+| Exact limits of the SCP test (denial message does not name the SCP, cross-account send untested) | Not asked | Below, and `aws/govcloud/docs/centralized-ses-email-sending.md`, Section 8.1 |
 | `[VERIFY]` notes | Internal | Above |
 
 ## What Damian could ask next, and what is true

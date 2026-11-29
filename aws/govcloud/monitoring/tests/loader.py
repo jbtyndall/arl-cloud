@@ -12,7 +12,7 @@ def load_handler(function_folder):
     """Import lambda/<function_folder>/handler.py as a uniquely named module.
 
     Args:
-        function_folder: Folder name under monitoring/lambda, for example probe.
+        function_folder: Folder name under aws/govcloud/monitoring/lambda, for example probe.
 
     Returns:
         The loaded module.

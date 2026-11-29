@@ -2,7 +2,7 @@ AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
   ITS firewall monitoring for the Palo Alto VM-Series HA pair. Detects hung or disconnected firewalls
   (EC2 status checks, management port probe, loss of Panorama traffic, Transit Gateway traffic drop)
-  and emails alerts through SES. Deploy to arl-its (us-gov-west-1). See docs/Firewall-Monitoring.md.
+  and emails alerts through SES. Deploy to arl-its (us-gov-west-1). See aws/govcloud/docs/firewall-monitoring.md.
 
 Parameters:
   MgmtVpcId:
@@ -131,7 +131,7 @@ Resources:
         Variables:
           ALERT_FROM: !Ref AlertFromAddress
           ALERT_TO: !Ref AlertToAddresses
-          RUNBOOK_TEXT: "docs/architecture/networking/troubleshooting-palo-alto-vm-series-ha.md (sections: Manual Health Checks and Restart Commands, Recovery) and docs/Firewall-Monitoring.md in the arl-aws repo."
+          RUNBOOK_TEXT: "aws/govcloud/docs/networking/troubleshooting-palo-alto-vm-series-ha.md (sections: Manual Health Checks and Restart Commands, Recovery) and aws/govcloud/docs/firewall-monitoring.md in the arl-cloud repo."
 
   NotifierInvokePermission:
     Type: AWS::Lambda::Permission

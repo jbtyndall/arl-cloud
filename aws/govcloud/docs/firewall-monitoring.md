@@ -2,7 +2,7 @@
 
 Last updated: 2026-11-27
 
-Detects a hung or disconnected Palo Alto VM-Series firewall in the ARL-ITS account (890884507059, us-gov-west-1) and emails an alert through SES. Built after the 2026-11-26 incident, where FW2 was dead for about 28 hours and FW1 hung with no peer, and nothing alerted. See `docs/architecture/networking/troubleshooting-palo-alto-vm-series-ha.md`.
+Detects a hung or disconnected Palo Alto VM-Series firewall in the ARL-ITS account (890884507059, us-gov-west-1) and emails an alert through SES. Built after the 2026-11-26 incident, where FW2 was dead for about 28 hours and FW1 hung with no peer, and nothing alerted. See `aws/govcloud/docs/networking/troubleshooting-palo-alto-vm-series-ha.md`.
 
 **Recipients:** `jbt8@arl.psu.edu` and `jbt8@psu.edu`, sent from `aws@arl.psu.edu`.
 
@@ -192,12 +192,12 @@ flowchart LR
 
 | Path | Purpose |
 | --- | --- |
-| `monitoring/firewall-monitoring.yaml` | CloudFormation stack |
-| `monitoring/lambda/probe/handler.py` | TCP probe |
-| `monitoring/lambda/collector/handler.py` | Scheduled collector and metric publisher |
-| `monitoring/lambda/notifier/handler.py` | SNS to SES emailer |
-| `monitoring/lambda/remediator/handler.py` | Auto stop/start of a hung firewall (mode set in SSM) |
-| `monitoring/tests/` | Unit tests |
+| `aws/govcloud/monitoring/firewall-monitoring.yaml` | CloudFormation stack |
+| `aws/govcloud/monitoring/lambda/probe/handler.py` | TCP probe |
+| `aws/govcloud/monitoring/lambda/collector/handler.py` | Scheduled collector and metric publisher |
+| `aws/govcloud/monitoring/lambda/notifier/handler.py` | SNS to SES emailer |
+| `aws/govcloud/monitoring/lambda/remediator/handler.py` | Auto stop/start of a hung firewall (mode set in SSM) |
+| `aws/govcloud/monitoring/tests/` | Unit tests |
 
 ## Deploy
 
@@ -210,19 +210,19 @@ aws sso login --profile arl-its-govcloud
 Run the unit tests:
 
 ```
-python -m unittest discover -s monitoring/tests
+python -m unittest discover -s aws/govcloud/monitoring/tests
 ```
 
-Package the Lambda code and upload it to S3. This writes `monitoring/packaged.yaml`, which is generated and should not be committed:
+Package the Lambda code and upload it to S3. This writes `aws/govcloud/monitoring/packaged.yaml`, which is generated and should not be committed:
 
 ```
-aws cloudformation package --profile arl-its-govcloud --region us-gov-west-1 --template-file monitoring/firewall-monitoring.yaml --s3-bucket arl-cf-templates --s3-prefix firewall-monitoring --output-template-file monitoring/packaged.yaml
+aws cloudformation package --profile arl-its-govcloud --region us-gov-west-1 --template-file aws/govcloud/monitoring/firewall-monitoring.yaml --s3-bucket arl-cf-templates --s3-prefix firewall-monitoring --output-template-file aws/govcloud/monitoring/packaged.yaml
 ```
 
 Deploy. `CAPABILITY_NAMED_IAM` is needed because the stack creates named IAM roles:
 
 ```
-aws cloudformation deploy --profile arl-its-govcloud --region us-gov-west-1 --stack-name arl-monitoring-firewall --template-file monitoring/packaged.yaml --capabilities CAPABILITY_NAMED_IAM
+aws cloudformation deploy --profile arl-its-govcloud --region us-gov-west-1 --stack-name arl-monitoring-firewall --template-file aws/govcloud/monitoring/packaged.yaml --capabilities CAPABILITY_NAMED_IAM
 ```
 
 To add a backup email that receives the raw alarm without SES or Lambda, add `--parameter-overrides BackupAlertEmail=<address>`. The recipient must confirm the SNS subscription email.
@@ -249,7 +249,7 @@ To add a backup email that receives the raw alarm without SES or Lambda, add `--
 The stack's log groups are set by the `LogRetentionDays` parameter (default 30). To change it for the whole stack, redeploy with the new value and pass the recipient list explicitly too (see Deploy):
 
 ```
-aws cloudformation deploy --profile arl-its-govcloud --region us-gov-west-1 --stack-name arl-monitoring-firewall --template-file monitoring/packaged.yaml --capabilities CAPABILITY_NAMED_IAM --parameter-overrides AlertToAddresses=jbt8@arl.psu.edu,jbt8@psu.edu LogRetentionDays=60
+aws cloudformation deploy --profile arl-its-govcloud --region us-gov-west-1 --stack-name arl-monitoring-firewall --template-file aws/govcloud/monitoring/packaged.yaml --capabilities CAPABILITY_NAMED_IAM --parameter-overrides AlertToAddresses=jbt8@arl.psu.edu,jbt8@psu.edu LogRetentionDays=60
 ```
 
 To change one log group right now without a redeploy (the next redeploy will reset it to the stack value):
@@ -272,7 +272,7 @@ In PowerShell, drop the `MSYS_NO_PATHCONV=1 ` prefix. CloudWatch accepts only fi
 
 ## Known limits and caveats
 
-- **SES sandbox.** arl-its is in the SES sandbox, so every recipient must be a verified identity. The domain identity is `FAILED`. Verified identities are `aws@arl.psu.edu` (sender), `jbt8@arl.psu.edu`, and `jbt8@psu.edu`. See `docs/Centralized-SES-Email-Sending.md`.
+- **SES sandbox.** arl-its is in the SES sandbox, so every recipient must be a verified identity. The domain identity is `FAILED`. Verified identities are `aws@arl.psu.edu` (sender), `jbt8@arl.psu.edu`, and `jbt8@psu.edu`. See `aws/govcloud/docs/centralized-ses-email-sending.md`.
 - **Adding a recipient.** Verify the address in SES first, or SES rejects the whole message and nobody gets the alert. Run `aws sesv2 create-email-identity --profile arl-its-govcloud --region us-gov-west-1 --email-identity <address>`, have the owner click the link in the verification email (it expires in 24 hours), then redeploy with the full list: `--parameter-overrides AlertToAddresses=jbt8@arl.psu.edu,jbt8@psu.edu,<address>`.
 - **Redeploys keep old parameter values.** `aws cloudformation deploy` does not pick up changed template defaults for parameters already set on the stack. Pass `--parameter-overrides AlertToAddresses=...` explicitly whenever the recipient list changes.
 - **No SCP change needed now.** The SES SCP (`ARL-Deny-SES-Send-Except-Approved`) is attached only to ARL-ITS-Sandbox. If it is later attached to arl-its or the root, the notifier role will be blocked. Its name (`its-firewall-monitor-notifier-role`) is deliberately not `ARL-SES-Sender-*`, because `ProtectRoles` in `ARL-Guardrails-Global` stops an SSO admin from attaching policies to `ARL-*` roles. At that point, either deploy the role from a StackSet using an approved name or add an exemption.

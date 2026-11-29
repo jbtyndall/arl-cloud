@@ -4,7 +4,7 @@
 
 The ARL unclassified enterprise network (NetU) has been extended into AWS GovCloud to provide private networking capabilities for AWS projects. This allows workloads in AWS to consume services available on the internal ARL network, as well as allowing management access to AWS workloads using existing ARL tools. Phase 1 of this network extension is documented at AWS Networking Design - Phase 1 [DEPRECATED]. Phase 2 introduced virtual Palo Alto Networks (PAN) firewalls at the ARL/AWS border to provide layer 7 network traffic inspection.
 
-[AWS Networking Overview](<references/AWS Networking Basics.pptx>)
+[AWS Networking Overview](<references/aws-networking-basics.pptx>)
 
 ## Definitions & Acronyms
 - **VPC:** Virtual Private Cloud, the primary AWS construct providing logically isolated networking

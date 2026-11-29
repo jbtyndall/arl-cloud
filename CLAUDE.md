@@ -1,6 +1,6 @@
-# arl-aws: Working Rules
+# arl-cloud: Working Rules
 
-This file holds rules only. Facts about accounts, profiles, IAM Identity Center, and in-progress work live in `docs/Commercial-Payer-Account-and-IDC.md` (commercial) and `README.md` (GovCloud). Read the relevant one before running AWS commands.
+This file holds rules only. Facts about accounts, profiles, IAM Identity Center, and in-progress work live in the platform folders: `aws/commercial/docs/commercial-payer-account-and-idc.md` (AWS commercial) and `aws/README.md` (AWS GovCloud). Azure is in `azure/README.md` and Kion is in `kion/README.md`. Read the relevant one before running cloud commands.
 
 ## Who and what
 
@@ -24,9 +24,13 @@ This file holds rules only. Facts about accounts, profiles, IAM Identity Center,
 
 ## Documentation
 
-- Put configuration, design, and status in `docs/`, not in this file.
-- Name docs in Title-Case-With-Hyphens, like the existing ones.
-- Update the relevant doc when AWS changes are made, and keep the "Last updated" date current.
+- Put configuration, design, and status in docs, not in this file. Docs live under the platform they describe (`aws/`, `azure/`, `kion/`). Only cloud-wide material goes in the top-level `docs/`.
+- Name docs in lowercase-with-hyphens.md. `README.md` and `CLAUDE.md` are the only exceptions. Policy exports keep the cloud's policy name.
+- Update the relevant doc when cloud changes are made, and keep the "Last updated" date current.
+
+## Scripts
+
+- Operational scripts are PowerShell 7 in `scripts/`. Lambda functions are Python and live with their platform. Follow the rules in `scripts/README.md`.
 
 ## Git
 

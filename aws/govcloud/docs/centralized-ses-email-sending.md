@@ -220,7 +220,7 @@ The person who built this left no documentation, so this was worked out from the
 | Delegated administrator | `ARL-ITS` administers Access Analyzer, GuardDuty, Security Hub, Service Catalog, IAM Identity Center, and service-managed StackSets |
 | Trusted services enabled | Access Analyzer, Artifact account sync, Firewall Manager, GuardDuty, service-managed StackSets, RAM, Security Hub, Service Catalog, IAM Identity Center |
 | SCP attachments | `ARL-Guardrails-Global` and `ARL-Guardrails-DenyIGW` are attached at Root. `FullAWSAccess` is attached at Root and to each of the 20 accounts |
-| SCP backups | JSON, metadata, and targets for all three SCPs exported to `scps/` in this repo on 2026-11-23 14:43 UTC |
+| SCP backups | JSON, metadata, and targets for all three SCPs exported to `aws/govcloud/scps/` in this repo on 2026-11-23 14:43 UTC |
 
 ---
 
@@ -249,12 +249,12 @@ Each step is approved before it runs. Completed steps are crossed out. Every cha
 
 ### 6.1 Identity sending authorization policy
 
-Applied to `aws.arl.psu.edu` in `ARL-ITS` on 2026-11-23. The file is `ses/identity-policy-aws.arl.psu.edu.json` in this repo. The `Resource` below uses the real `ARL-ITS` account ID (890884507059).
+Applied to `aws.arl.psu.edu` in `ARL-ITS` on 2026-11-23. The file is `aws/govcloud/ses/identity-policy-aws.arl.psu.edu.json` in this repo. The `Resource` below uses the real `ARL-ITS` account ID (890884507059).
 
 To apply it again (SESv2 uses `create-email-identity-policy` for a new policy and `update-email-identity-policy` to change an existing one):
 
 ```
-aws sesv2 create-email-identity-policy --email-identity aws.arl.psu.edu --policy-name AllowApprovedSenderRoles --policy file://ses/identity-policy-aws.arl.psu.edu.json --profile arl-its-govcloud --region us-gov-west-1
+aws sesv2 create-email-identity-policy --email-identity aws.arl.psu.edu --policy-name AllowApprovedSenderRoles --policy file://aws/govcloud/ses/identity-policy-aws.arl.psu.edu.json --profile arl-its-govcloud --region us-gov-west-1
 ```
 
 To remove it:
@@ -284,7 +284,7 @@ aws sesv2 delete-email-identity-policy --email-identity aws.arl.psu.edu --policy
 
 ### 6.2 SCP
 
-Created 2026-11-23 15:45 UTC in the management account as a separate policy, `ARL-Deny-SES-Send-Except-Approved` (policy ID `p-iyjam8nn`), so it is easy to find, explain, and roll back. The file is `ses/scp-deny-ses-send-except-approved.json`, and an export of what AWS stores is in `scps/`.
+Created 2026-11-23 15:45 UTC in the management account as a separate policy, `ARL-Deny-SES-Send-Except-Approved` (policy ID `p-iyjam8nn`), so it is easy to find, explain, and roll back. The file is `aws/govcloud/ses/scp-deny-ses-send-except-approved.json`, and an export of what AWS stores is in `aws/govcloud/scps/`.
 
 **Current attachment: `ARL-ITS-Sandbox` only.** It is not attached to Root or any other account. Rolling it out further is a separate step (Section 5, step 5).
 
@@ -328,7 +328,7 @@ Caveats:
 
 - SCPs do not apply to the management account, so the management account is not covered by this control.
 - This breaks any existing sender whose role does not match the pattern. The survey (Section 4.1) found no existing senders, so nothing should break, but test on `ARL-ITS-Sandbox` first.
-- Create the SCP in AWS Organizations, not Kion. The existing guardrails live there and Kion's SCP page is empty (Section 4.2). Export the new SCP into `scps/` in this repo after creating it.
+- Create the SCP in AWS Organizations, not Kion. The existing guardrails live there and Kion's SCP page is empty (Section 4.2). Export the new SCP into `aws/govcloud/scps/` in this repo after creating it.
 - The org has no OUs, so attach to individual accounts first (the sandbox account), then to Root.
 
 ### 6.3 Role naming
@@ -440,7 +440,7 @@ For each capture, include a timestamp. In PowerShell run `Get-Date -Format o` be
 9. **Verify two SES documentation claims** (CloudTrail and `SendEmail`, GovCloud inbound limits) before telling Cybersecurity.
 10. **Sender role onboarding path.** Confirmed that `ProtectRoles` blocks an SSO admin from attaching permissions to `ARL-SES-Sender-*` roles (Section 6.3). Creating the role through `OrganizationAccountAccessRole` worked (2026-11-23 15:57 UTC) and the allow test passed. `CT-GlobalAdmin` trusts only Kion's instance role in `ARL-ITS-cloudtamer` (with an external ID), so it is not usable by hand. `ARL-ITSCloudAdminRole` does not exist in the sandbox, so that exemption does nothing there. Still to test: onboarding through a StackSet from `ARL-ITS`, which is the process researchers would actually use.
 11. **Confirm what `ARL-Baseline` deploys** in Kion, and whether it relates to `ARL-Guardrails-Global` (Section 4.2).
-12. **Decide where SCP changes are tracked.** SCPs live only in AWS Organizations. Keep the exports in `scps/` current whenever one changes.
+12. **Decide where SCP changes are tracked.** SCPs live only in AWS Organizations. Keep the exports in `aws/govcloud/scps/` current whenever one changes.
 13. **Expired `ARL Root CA` certificate** (expired 2023-11-11) is still in the Windows root store on the admin workstation. Tell the team that manages workstation certificates.
 14. **`ARL-ITS` can read the org's SCPs, and I do not know why.** On 2026-11-23 16:35 UTC, `describe-policy` and `list-targets-for-policy` on `p-iyjam8nn` succeeded from the `arl-its-govcloud` profile, and the console showed the SCP page with Edit, Delete, and Attach buttons. The delegated services listed for `ARL-ITS` do not include Organizations, and `describe-resource-policy` from the management account found no delegation policy. Not tested whether `ARL-ITS` can change SCPs, and it should not be tested by changing one. Find out before Cybersecurity asks who can edit the guardrails.
 15. **CloudTrail log files are not KMS-encrypted** (trail details page shows SSE-KMS "Not enabled"), in addition to the trail being account-level (item 8). Both are visible in `evidence/2026-11-23/08-cloudtrail-trail-details.png`.

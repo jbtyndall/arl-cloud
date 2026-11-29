@@ -1,4 +1,4 @@
-monitoring/packaged.yaml
+aws/govcloud/monitoring/packaged.yaml
 .venv/
 __pycache__/
 *.pyc

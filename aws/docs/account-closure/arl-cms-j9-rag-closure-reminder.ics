@@ -1,0 +1,20 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//arl-aws//account-closure//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:arl-cms-j9-rag-closure-20261128@arl-aws
+DTSTAMP:20261128T120000Z
+DTSTART;VALUE=DATE:20270226
+DTEND;VALUE=DATE:20270227
+SUMMARY:ARL-CMS-J9-RAG: 90-day hold ends - finish AWS account closure
+DESCRIPTION:Closure of commercial account 858977493204 (GovCloud 699132915126) was initiated 2026-11-28. The 90-day hold ends about today.\n\n1. Confirm Kion shows the account as Inaccessible. Then delete the account in Kion and archive the project (CMS-J9 RAG, project ID 54).\n2. Delete StackSet instances for 858977493204 from ITS Shared Services (ARL-Default-Roles, ARL-Compliance-CloudTrail, ARL-Compliance-DeleteDefaultVPCs) in every deployed region. Use --retain-stacks. See aws/docs/account-closure/aws-account-closure.md.\n3. Close the ticket once AWS sends final closure confirmation. Notify Seth S. Wenchel.
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:ARL-CMS-J9-RAG account closure follow-up in 2 days
+TRIGGER:-P2D
+END:VALARM
+END:VEVENT
+END:VCALENDAR
