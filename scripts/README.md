@@ -4,7 +4,15 @@ Last updated: 2026-11-29
 
 PowerShell 7 scripts for operating the cloud environment. Lambda functions are Python and live with the platform they run on (for example `aws/govcloud/monitoring/`).
 
-No scripts exist yet. This file sets the rules for the first ones.
+| Script | What it does |
+|---|---|
+| `aws/Add-SesSenderRole.ps1` | Creates an `ARL-SES-Sender-*` role in a member account for Shared Email Sending |
+| `aws/Remove-SesSenderRole.ps1` | Deletes that role |
+| `aws/Add-SesRecipient.ps1` | Creates a recipient email identity in a sending account's SES |
+| `aws/Remove-SesRecipient.ps1` | Deletes a recipient email identity (email addresses only) |
+| `aws/Undo-SesOnboarding.ps1` | Backs out roles, recipients, and optionally the SCP attachment for one account |
+
+All support `-WhatIf` and `-Confirm`. They were run live in ARL-ITS-Sandbox on 2026-11-29. The four functions in `common/` (logging, CLI wrapper, member-account sign-in) are shared by all of them.
 
 ## Layout
 

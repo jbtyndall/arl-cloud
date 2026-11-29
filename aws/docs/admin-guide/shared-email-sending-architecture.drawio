@@ -1,0 +1,73 @@
+<mxfile host="app.diagrams.net">
+  <diagram id="shared-email-sending" name="Shared Email Sending">
+    <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1200" pageHeight="800" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+
+        <mxCell id="org" value="AWS GovCloud organization o-uwpj5760j5 (us-gov-west-1)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;dashed=1;verticalAlign=top;align=left;spacingLeft=10;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="20" y="20" width="1140" height="660" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="sender" value="Sending account (team or researcher)&#xa;Example: ARL-ITS-Sandbox 882729674333" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;verticalAlign=top;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="50" y="80" width="360" height="300" as="geometry"/>
+        </mxCell>
+        <mxCell id="app" value="Workload&#xa;(Lambda, EC2, script)" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="80" y="140" width="140" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="role" value="IAM role ARL-SES-Sender-&amp;lt;name&amp;gt;&#xa;ses:SendEmail, ses:SendRawEmail&#xa;Condition: ses:FromAddress = one address" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+          <mxGeometry x="80" y="240" width="300" height="70" as="geometry"/>
+        </mxCell>
+        <mxCell id="recipients" value="Verified recipients&#xa;(SES sandbox only)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1">
+          <mxGeometry x="250" y="140" width="140" height="60" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="its" value="ARL-ITS 890884507059 (Shared Services)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;verticalAlign=top;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="500" y="80" width="360" height="300" as="geometry"/>
+        </mxCell>
+        <mxCell id="identity" value="SES domain identity aws.arl.psu.edu&#xa;DKIM, MAIL FROM bounce.aws.arl.psu.edu" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="530" y="140" width="300" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="idpolicy" value="Identity policy AllowApprovedSenderRoles&#xa;Allows ARL-SES-Sender-* roles in the org" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+          <mxGeometry x="530" y="230" width="300" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="events" value="Event destination, alarms (planned, not built)" style="rounded=1;whiteSpace=wrap;html=1;dashed=1;" vertex="1" parent="1">
+          <mxGeometry x="530" y="310" width="300" height="50" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="mgmt" value="arlpsu-govcloud 117021256943 (management)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;verticalAlign=top;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="50" y="490" width="810" height="140" as="geometry"/>
+        </mxCell>
+        <mxCell id="scp" value="SCP ARL-Deny-SES-Send-Except-Approved (p-iyjam8nn)&#xa;Attached to ARL-ITS-Sandbox only so far" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+          <mxGeometry x="80" y="545" width="340" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="guard" value="ARL-Guardrails-Global ProtectRoles&#xa;Blocks SSO admins from ARL-* role changes.&#xa;Use OrganizationAccountAccessRole." style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+          <mxGeometry x="470" y="545" width="360" height="60" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="internet" value="Recipient mailbox&#xa;(arl.psu.edu mail adds an [External] subject tag)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="940" y="140" width="190" height="80" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="e1" value="1. Assume role" style="endArrow=classic;html=1;" edge="1" parent="1" source="app" target="role">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e2" value="2. SendEmail + central identity ARN" style="endArrow=classic;html=1;" edge="1" parent="1" source="role" target="identity">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e3" value="checked against" style="endArrow=classic;html=1;dashed=1;" edge="1" parent="1" source="identity" target="idpolicy">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e4" value="3. Deliver" style="endArrow=classic;html=1;" edge="1" parent="1" source="identity" target="internet">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e5" value="SCP applies" style="endArrow=classic;html=1;dashed=1;" edge="1" parent="1" source="scp" target="sender">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e6" value="creates role" exitX="0.75" exitY="0" style="endArrow=classic;html=1;dashed=1;" edge="1" parent="1" source="guard" target="role">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

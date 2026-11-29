@@ -5,6 +5,7 @@
 | **Owner** | John Tyndall |
 | **Status** | Domain verified and cross-account send tested in `ARL-ITS-Sandbox` (2026-11-29). Identity policy applied. SCP attached to `ARL-ITS-Sandbox` only. Not yet in use by any team: no event destination, no alarms, no production access request, no StackSet onboarding |
 | **Last updated** | 2026-11-29 |
+| **Guides** | Admin: `aws/docs/admin-guide/shared-email-sending.md`. User: `aws/docs/user-guide/shared-email-sending.md` |
 | **Region** | `us-gov-west-1` (AWS GovCloud US-West) |
 | **Sending domain** | `aws.arl.psu.edu` |
 | **Related ticket** | [IT-217679](https://help.arl.psu.edu/projects/IT/issue/IT-217679), DNS Records Request for new subdomain `aws.arl.psu.edu` (SES DKIM, MAIL FROM, and DMARC records). Submitted about 4 months ago. ITS created the six records and SES verified the domain on 2026-11-29 (Section 10) |
@@ -420,6 +421,26 @@ What it did **not** show:
 
 **Domain test from `ARL-ITS` itself, 2026-11-29 14:26:38 UTC.** `sesv2 send-email` from `arl-its-govcloud` with `--from-email-address alerts@aws.arl.psu.edu` to `jbt8@arl.psu.edu`. SES accepted it as MessageId `010a01a227b373d3-b72cdd06-4475-4a48-8f03-271d0225e2b3-000000`. It confirms an address with no identity of its own can be used as `From`. It does not test the cross-account path. The message reached the inbox at 14:26:43 UTC. Headers show SPF, DKIM, and DMARC all passing for `aws.arl.psu.edu` and a `bounce.aws.arl.psu.edu` envelope sender (`aws/govcloud/ses/evidence/2026-11-29/test-email-headers.md`).
 
+**Researcher-account test, 2026-11-29 (UTC).** `ARL-ITS-Sandbox` stands in for a researcher account. The goal was to prove the shared model end to end: a recipient verified in the sending account, a sender role locked to one From address, a real delivery through the `ARL-ITS` identity, and a blocked second From address.
+
+| Time | Step | Result |
+|---|---|---|
+| 14:39:57 | Created SES email identity `jbt8@arl.psu.edu` in `ARL-ITS-Sandbox` (profile `arl-its-sandbox-govcloud`, SSO admin) | `PENDING`, then `SUCCESS` after the emailed link was clicked |
+| 14:43:56 | Created role `ARL-SES-Sender-Test` through `OrganizationAccountAccessRole` (session `ses-xacct-test2`). Trust is the account root | Created |
+| 14:44:01 | Attached inline policy `send-as-sandbox-only`: `ses:SendEmail` and `ses:SendRawEmail` on `*`, condition `ses:FromAddress` = `sandbox@aws.arl.psu.edu` | Attached |
+| 14:44:13 | Sent as the role, From `sandbox@aws.arl.psu.edu`, To `jbt8@arl.psu.edu`, with `FromEmailAddressIdentityArn` set to the central identity | **Accepted**, MessageId `010a01a227c387c8-6650efac-a16d-465d-ab19-21767f0d3668-000000`. Received in the inbox |
+| 14:44:15 | Same role, From `other@aws.arl.psu.edu` | **`AccessDeniedException`**. The error named `...:882729674333:identity/jbt8@arl.psu.edu`, not the central identity. Only the From address differed from the successful send |
+| 14:44:30 | Deleted the role and policy | `list-roles` confirmed none remain |
+
+What this shows: the researcher flow works in the sandbox. The recipient must be verified in the sending account. The `ses:FromAddress` condition stops a role from using a different address at the domain, for `SendEmail`.
+
+What it did **not** show:
+- `SendRawEmail` with the lock, or a message whose header From and envelope From differ.
+- Behavior in an account that has production access.
+- The denial names the recipient identity even though the cause was the From address, so the error text alone does not tell an operator which condition failed.
+
+The identity `jbt8@arl.psu.edu` was left in the `ARL-ITS-Sandbox` SES account on purpose.
+
 ### 8.2 SES is outbound only
 
 | Item | Status | Evidence |
@@ -470,7 +491,7 @@ For each capture, include a timestamp. In PowerShell run `Get-Date -Format o` be
 14. **`ARL-ITS` can read the org's SCPs, and I do not know why.** On 2026-11-23 16:35 UTC, `describe-policy` and `list-targets-for-policy` on `p-iyjam8nn` succeeded from the `arl-its-govcloud` profile, and the console showed the SCP page with Edit, Delete, and Attach buttons. The delegated services listed for `ARL-ITS` do not include Organizations, and `describe-resource-policy` from the management account found no delegation policy. Not tested whether `ARL-ITS` can change SCPs, and it should not be tested by changing one. Find out before Cybersecurity asks who can edit the guardrails.
 15. **CloudTrail log files are not KMS-encrypted** (trail details page shows SSE-KMS "Not enabled"), in addition to the trail being account-level (item 8). Both are visible in `aws/govcloud/ses/evidence/2026-11-23/08-cloudtrail-trail-details.png`.
 16. ~~**Check the headers on the 2026-11-29 14:26:38 UTC test email.**~~ Done. SPF, DKIM (`d=aws.arl.psu.edu`), and DMARC passed, and the Return-Path is on `bounce.aws.arl.psu.edu`. See `aws/govcloud/ses/evidence/2026-11-29/test-email-headers.md`. DMARC is `p=none`, so it reports but does not enforce. Decide later whether to tighten it.
-17. **Decide how `From` addresses are controlled.** Any sender role can use any address at `aws.arl.psu.edu`. Decide whether that is acceptable or whether to restrict roles with `ses:FromAddress`, and test it before use. Decide whether `alerts@aws.arl.psu.edu` replaces `aws@arl.psu.edu` as the monitoring sender (this also touches `docs/monitoring-standards.md` and the firewall stack). Set `Reply-To` to a monitored mailbox, because `aws.arl.psu.edu` has no MX.
+17. **Decide how `From` addresses are controlled.** Any sender role can use any address at `aws.arl.psu.edu`. The 2026-11-29 researcher-account test showed `ses:FromAddress` blocks a second address for `SendEmail` (Section 8.1). Still untested: `SendRawEmail` and mismatched header and envelope From. Recommended: lock each role to one address. Decide whether `alerts@aws.arl.psu.edu` replaces `aws@arl.psu.edu` as the monitoring sender (this also touches `docs/monitoring-standards.md` and the firewall stack). Leave `Reply-To` blank for alerts and add a line saying the address is unmonitored, because `aws.arl.psu.edu` has no MX and replies bounce.
 18. **Find out which control denied the unapproved role** on 2026-11-29 (identity policy or SCP). Needs a test in an account without the SCP, or CloudTrail detail.
 
 ---
@@ -522,7 +543,31 @@ Cross-account send test, 2026-11-29. The roles and policies were created and cha
 [2026-11-29 14:26:38] [INFO]  Send: SES accepted a message from the ARL-ITS account. From=alerts@aws.arl.psu.edu To=jbt8@arl.psu.edu MessageId=010a01a227b373d3-b72cdd06-4475-4a48-8f03-271d0225e2b3-000000 PerformedBy=jh.jbt8@arl.psu.edu Role=AWSReservedSSO_AdministratorAccess
 ```
 
-Failed and denied attempts on 2026-11-29 changed nothing: sends at 14:10:25, 14:10:30, 14:19:49, and 14:20:13 (Section 8.1). The role deletions were confirmed by a `list-roles` query at about 14:20:40 that returned no `ARL-SES-Sender*` or `ARL-Test*` roles.
+Researcher-account test, 2026-11-29. Not yet confirmed in CloudTrail. Role changes were made by the `OrganizationAccountAccessRole` session `ses-xacct-test2`:
+
+```
+[2026-11-29 14:39:57] [INFO]  Created an SES email identity in ARL-ITS-Sandbox. Identity=jbt8@arl.psu.edu Account=882729674333 Region=us-gov-west-1 Changes=Identity: (none) -> jbt8@arl.psu.edu (PENDING, then SUCCESS after the link was clicked) PerformedBy=jh.jbt8@arl.psu.edu Role=AWSReservedSSO_AdministratorAccess
+[2026-11-29 14:43:56] [INFO]  Created an IAM role in ARL-ITS-Sandbox. RoleName=ARL-SES-Sender-Test Changes=Role: (none) -> ARL-SES-Sender-Test (trusts account 882729674333 root) PerformedBy=OrganizationAccountAccessRole Session=ses-xacct-test2
+[2026-11-29 14:44:01] [INFO]  Added an inline policy to an IAM role in ARL-ITS-Sandbox. RoleName=ARL-SES-Sender-Test PolicyName=send-as-sandbox-only Changes=Policy: (none) -> send-as-sandbox-only (ses:SendEmail and ses:SendRawEmail on *, only when ses:FromAddress = sandbox@aws.arl.psu.edu) PerformedBy=OrganizationAccountAccessRole Session=ses-xacct-test2
+[2026-11-29 14:44:13] [INFO]  Send: SES accepted a message from ARL-SES-Sender-Test in ARL-ITS-Sandbox through the ARL-ITS identity. From=sandbox@aws.arl.psu.edu To=jbt8@arl.psu.edu MessageId=010a01a227c387c8-6650efac-a16d-465d-ab19-21767f0d3668-000000
+[2026-11-29 14:44:30] [INFO]  Deleted an IAM role and inline policy in ARL-ITS-Sandbox. RoleName=ARL-SES-Sender-Test PolicyName=send-as-sandbox-only Changes=Role: ARL-SES-Sender-Test -> (none) PerformedBy=OrganizationAccountAccessRole Session=ses-xacct-test2
+```
+
+Script test, 2026-11-29. `Add-SesSenderRole.ps1`, `Add-SesRecipient.ps1`, and `Undo-SesOnboarding.ps1` were run live against `ARL-ITS-Sandbox` (882729674333). Each assumed `OrganizationAccountAccessRole` from the management account (sessions `ses-onboard-9b0c0e36`, `ses-recipient-add-064fb9e0`, `ses-offboard-bff05c24`, `ses-recipient-remove-a9db2b40`). The test recipient `jbt8+sestest@arl.psu.edu` was never verified. The existing `jbt8@arl.psu.edu` identity was not touched. **Not yet confirmed in CloudTrail.** Script times are UTC:
+
+```
+[2026-11-29 15:36:45] [INFO]  Created an IAM role in ARL-ITS-Sandbox. RoleName=ARL-SES-Sender-Test Changes=Role: (none) -> ARL-SES-Sender-Test PerformedBy=OrganizationAccountAccessRole Session=ses-onboard-9b0c0e36
+[2026-11-29 15:36:47] [INFO]  Added an inline policy to an IAM role in ARL-ITS-Sandbox. RoleName=ARL-SES-Sender-Test PolicyName=send-as-sandbox Changes=Policy: (none) -> send-as-sandbox (ses:SendEmail and ses:SendRawEmail on *, only when ses:FromAddress = sandbox@aws.arl.psu.edu) PerformedBy=OrganizationAccountAccessRole Session=ses-onboard-9b0c0e36
+[2026-11-29 15:36:53] [INFO]  Created an SES email identity in ARL-ITS-Sandbox. Identity=jbt8+sestest@arl.psu.edu Changes=Identity: (none) -> jbt8+sestest@arl.psu.edu (PENDING) PerformedBy=OrganizationAccountAccessRole Session=ses-recipient-add-064fb9e0
+[2026-11-29 15:37:27] [INFO]  Send: SES accepted a message from ARL-SES-Sender-Test (script-created) in ARL-ITS-Sandbox. From=sandbox@aws.arl.psu.edu To=jbt8@arl.psu.edu MessageId=010a01a227f443fe-6ad98900-c74e-4f3d-9052-4e683625636e-000000 Session=ses-script-test-send
+[2026-11-29 15:37:47] [INFO]  Deleted an inline policy in ARL-ITS-Sandbox. RoleName=ARL-SES-Sender-Test Changes=Policy: send-as-sandbox -> (none) PerformedBy=OrganizationAccountAccessRole Session=ses-offboard-bff05c24
+[2026-11-29 15:37:51] [INFO]  Deleted an IAM role in ARL-ITS-Sandbox. RoleName=ARL-SES-Sender-Test Changes=Role: ARL-SES-Sender-Test -> (none) PerformedBy=OrganizationAccountAccessRole Session=ses-offboard-bff05c24
+[2026-11-29 15:37:56] [INFO]  Deleted an SES email identity in ARL-ITS-Sandbox. Identity=jbt8+sestest@arl.psu.edu Changes=Identity: jbt8+sestest@arl.psu.edu (pending) -> (none) PerformedBy=OrganizationAccountAccessRole Session=ses-recipient-remove-a9db2b40
+```
+
+The 15:37:29 send from `other@aws.arl.psu.edu` was denied (`AccessDeniedException`, naming the recipient identity in the sending account) and changed nothing. A rerun of `Undo-SesOnboarding.ps1` logged WARN for the missing role and identity and changed nothing. A check afterward showed no `ARL-SES-Sender*` roles and only `jbt8@arl.psu.edu` in SES.
+
+Failed and denied attempts on 2026-11-29 changed nothing: sends at 14:10:25, 14:10:30, 14:19:49, 14:20:13, and 14:44:15 (Section 8.1). The first round of role deletions was confirmed by a `list-roles` query at about 14:20:40 that returned no `ARL-SES-Sender*` or `ARL-Test*` roles. The 14:44:30 deletion was confirmed the same way.
 
 Local-only changes on the admin workstation (not AWS). These times are **local (Eastern)**, not UTC, and only the backup time is exact. The others are approximate, so no seconds are shown:
 

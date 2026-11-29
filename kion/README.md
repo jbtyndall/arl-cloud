@@ -11,5 +11,5 @@ Kion manages cloud accounts and cloud rules across clouds. Nothing beyond what i
 ## To document
 
 - How Kion is connected to each AWS organization and, later, Azure.
-- What a project, account, and funding source look like in Kion, and the account create/close workflow. The AWS closure side is in `aws/docs/account-closure/aws-account-closure.md`.
+- What a project, account, and funding source look like in Kion, and the account create/close workflow. The AWS closure side is in `aws/docs/admin-guide/account-closure/aws-account-closure.md`.
 - Kion API access for scripts (see `scripts/README.md`): auth method, who owns the API key, and which endpoints the scripts need.

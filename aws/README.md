@@ -6,7 +6,8 @@ Documentation, exports, and tools for ARL's AWS GovCloud organization and its co
 
 | Folder | What is in it |
 |---|---|
-| `docs/` | AWS-wide docs that span both partitions. Currently the account closure runbook |
+| `docs/admin-guide/` | Operator guides for the SysAdmin team: the account closure runbook and Shared Email Sending (with its draw.io diagram) |
+| `docs/user-guide/` | Guides for people who use our AWS services. Currently Shared Email Sending |
 | `commercial/docs/` | Commercial payer account, IAM Identity Center, CFO billing and Marketplace access. Start with `commercial-payer-account-and-idc.md` |
 | `govcloud/docs/` | GovCloud design docs and findings. Start with `centralized-ses-email-sending.md`. Networking and Palo Alto firewall docs are in `networking/` |
 | `govcloud/scps/` | Exports of the org's Service Control Policies: policy JSON, metadata, and attachment targets |
