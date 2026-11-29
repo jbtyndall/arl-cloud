@@ -89,6 +89,7 @@
         "arn:*:iam::*:role/ARL-*",
         "arn:*:iam::*:role/CT-*",
         "arn:*:iam::*:role/arl-compliance/*",
+        "arn:*:iam::*:role/stacksets-exec-*",
         "arn:*:iam::*:role/Okta-Idp-cross-account-role",
         "arn:*:iam::*:role/cloudtamer-service-role",
         "arn:*:iam::*:role/OrganizationAccountAccessRole"

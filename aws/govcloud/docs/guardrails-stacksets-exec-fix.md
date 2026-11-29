@@ -2,7 +2,26 @@
 
 Last updated: 2026-11-29
 
-Status: **Proposed. Nothing has been changed in AWS.** The only AWS writes so far are the throwaway test roles in ARL-ITS-Sandbox, which were deleted (design doc `centralized-ses-email-sending.md` Section 10).
+Status: **Applied at Root 2026-11-29** after the sandbox test passed. Live p-fk8c2yj2 matches `proposed/ARL-Guardrails-Global.json`, and the retest at Root denied the bypass. The export `ARL-Guardrails-Global.json` was updated to match. The temporary test SCP and StackSet are deleted. Still to do: delete the retest role `stacksets-exec-test` in ARL-ITS-Sandbox (needs `OrganizationAccountAccessRole`, because the fix now blocks the SSO admin), remove `proposed/` once committed, and tell Cybersecurity and ITS. The write log is in `centralized-ses-email-sending.md` Section 10.
+
+## Test results (2026-11-29)
+
+The proposed policy was attached to ARL-ITS-Sandbox as test SCP `ARL-Test-Guardrails-Fix` (p-m0hn0vpf), with Root unchanged.
+
+| Check | Result |
+|---|---|
+| SSO admin creates `stacksets-exec-test` | Allowed (`iam:CreateRole` is not denied) |
+| SSO admin attaches AdministratorAccess to it | **Denied**, explicit deny in p-m0hn0vpf. The bypass is closed |
+| Service-managed StackSet to the sandbox (one SSM parameter) | Created and deployed, status `CURRENT` |
+| Update the StackSet (v1 to v2) | Succeeded, parameter value confirmed `v2` |
+| Delete instance and StackSet | Succeeded |
+| Org sweep for other StackSet users | None found (see Risk) |
+
+What CloudFormation did in the sandbox: it created `AWSServiceRoleForCloudFormationStackSetsOrgMember` and `stacksets-exec-aab626f64623152e815ce20edd8065c0` (AdministratorAccess, trusts the management account's StackSets service role). It did this while the fix was attached. The role creation is done by the AWS service, not an account principal, and that appears to be why the fix did not interfere. That is an inference from the result, not something I checked in the AWS docs.
+
+The `stacksets-exec-aab626...` role was deleted afterward, before the Root rollout. The service-linked role `AWSServiceRoleForCloudFormationStackSetsOrgMember` stays. AWS creates it on first use and it is harmless.
+
+Not tested: StackSets in an account whose `stacksets-exec-*` role already existed before the fix was attached, self-managed StackSets, and the Root-level rollout.
 
 ## Problem
 
@@ -27,7 +46,8 @@ Why one line is enough: the other statements are bypassed by assuming a self-mad
 Not known yet: how CloudFormation StackSets create and use `stacksets-exec-*` roles in this organization.
 - **Self-managed StackSets** use a `stacksets-exec-<admin account ID>` role that someone created in each target account. That role is exempt today. Under the fix, the CloudFormation service still assumes it, but nobody outside the exempt principals can change its policies. Whether anything needs to create or update it after the fix is unverified.
 - **Service-managed StackSets** may not use a `stacksets-exec-*` role at all. Whether they create one in the target account is unverified. Step 4 of the test answers it.
-- Whether the Kion baseline stacks use StackSets, and whether they touch `stacksets-exec-*` roles, has not been checked. Check before rollout (see Open questions).
+- **Kion baselines (checked 2026-11-29, read-only).** In its-cloudtamer (301228987260) and ARL-ITS-Sandbox (882729674333), us-gov-west-1 and us-gov-east-1 (its-cloudtamer only), there are no StackSets, no `stacksets-exec-*` roles, and no `StackSet-*` stacks. The baselines (`ARL-Compliance-*`, `ARL-Default-Roles`, `cloudtamer-service-role`, and others) are ordinary stacks with no stack role set. Kion presumably deploys them through `cloudtamer-service-role` or `OrganizationAccountAccessRole`, which are exempt from `ProtectRoles`. Not confirmed: how Kion deploys (inferred).
+- **Organization sweep (2026-11-29, read-only).** All 19 reachable accounts (including arlpsu-govcloud, ARL-ITS, and GIDS-Nimbus), both GovCloud regions: no StackSets, no `StackSet-*` stacks, and no role with `stackset` in its name. GIDS-Nimbus (30 plain stacks, no role trusting `cloudformation.amazonaws.com`) was spot-checked to confirm the scan sees real stacks. Not checked: ARL-CMS-J9-RAG (suspended, no access), commercial accounts, other regions, and CloudTrail history for StackSet use in the past.
 
 ## Test plan (ARL-ITS-Sandbox only, nothing at Root)
 
@@ -50,7 +70,14 @@ After the sandbox test passes:
 3. Re-export the policy into `aws/govcloud/scps/`, move the proposed file's contents there, and delete `proposed/`.
 4. Tell Cybersecurity and ITS. This was an existing gap, not an SES problem.
 
-**Rollback:** `aws organizations update-policy --policy-id p-fk8c2yj2 --content file://aws/govcloud/scps/ARL-Guardrails-Global.json --profile arlpsu-govcloud --region us-gov-west-1` from the repo root, using the committed export.
+**Rollback.** The export in `aws/govcloud/scps/` now holds the fixed policy. The old policy is in git history (the commit before the fix). In Git Bash from the repo root, pick that commit with `git log --oneline -- aws/govcloud/scps/ARL-Guardrails-Global.json`, then:
+
+```
+git show <old-commit>:aws/govcloud/scps/ARL-Guardrails-Global.json > scratch-rollback.json
+aws organizations update-policy --policy-id p-fk8c2yj2 --content file://scratch-rollback.json --profile arlpsu-govcloud --region us-gov-west-1
+```
+
+Run the lines one at a time and delete `scratch-rollback.json` afterward. If that is not committed yet, the old policy is also the proposed file minus the one `stacksets-exec-*` line.
 
 ## Open questions
 

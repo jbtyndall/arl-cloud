@@ -1,0 +1,49 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Shared Email Sending sender role. Creates ARL-SES-Sender-<SenderName> in a member account, locked to one
+  From address on aws.arl.psu.edu. Deploy as a service-managed StackSet from arlpsu-govcloud.
+  See aws/docs/admin-guide/shared-email-sending.md.
+
+Parameters:
+  SenderName:
+    Type: String
+    Description: Short name for the role. The role becomes ARL-SES-Sender-<SenderName>. Letters, numbers, and hyphens only.
+    AllowedPattern: "^[A-Za-z0-9-]{1,40}$"
+    ConstraintDescription: 1 to 40 letters, numbers, or hyphens.
+  FromAddress:
+    Type: String
+    Description: The one From address this role may send as, for example alerts@aws.arl.psu.edu.
+    AllowedPattern: "^[A-Za-z0-9._+-]+@aws\\.arl\\.psu\\.edu$"
+    ConstraintDescription: Must be an address at aws.arl.psu.edu.
+
+Resources:
+  SenderRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "ARL-SES-Sender-${SenderName}"
+      Description: Shared Email Sending. Send as the locked From address through the ARL-ITS SES identity.
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:root"
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: send-as-from-address
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - ses:SendEmail
+                  - ses:SendRawEmail
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    ses:FromAddress: !Ref FromAddress
+
+Outputs:
+  SenderRoleArn:
+    Description: Role to assume when sending.
+    Value: !GetAtt SenderRole.Arn

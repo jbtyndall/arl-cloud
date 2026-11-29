@@ -596,6 +596,36 @@ CloudTrail lookup, 2026-11-29 about 17:05 UTC, read-only. `lookup-events` for `S
 
 Result: the SSO admin's `PutRolePolicy` on `ARL-Test-Bypass` at about 17:24:50 was denied by `ARL-Guardrails-Global` (p-fk8c2yj2), but the same call from a self-created `stacksets-exec-test` session succeeded. Any account administrator can bypass `ProtectRoles`, and every other statement that exempts `stacksets-exec-*`, by creating a role with that name. Not fixed yet. Proposed fix: add `arn:*:iam::*:role/stacksets-exec-*` to the `ProtectRoles` Resource list, after testing in the sandbox that StackSets still work.
 
+`ProtectRoles` fix sandbox test, 2026-11-29, run from arlpsu-govcloud and ARL-ITS-Sandbox. Only the role creation time (17:54:40 UTC) was read from AWS. The other lines were not timestamped when run, so none is shown. Full details are in `guardrails-stacksets-exec-fix.md`:
+
+```
+[INFO]  Created an SCP. Policy=ARL-Test-Guardrails-Fix (p-m0hn0vpf) Changes=Policy: (none) -> proposed ARL-Guardrails-Global with stacksets-exec-* in ProtectRoles
+[INFO]  Attached an SCP. Policy=p-m0hn0vpf Target=882729674333 (ARL-ITS-Sandbox) Changes=Attached: (none) -> yes (run by John)
+[INFO]  Created an IAM role. Account=882729674333 Changes=Role: (none) -> stacksets-exec-test
+[INFO]  Denied: iam:AttachRolePolicy AdministratorAccess on stacksets-exec-test, explicit deny in p-m0hn0vpf (no change)
+[INFO]  Created a StackSet. Name=ARL-Test-StackSet-ScpFix Changes=StackSet: (none) -> SERVICE_MANAGED, one SSM parameter
+[INFO]  Created a stack instance. Account=882729674333 Region=us-gov-west-1 Changes=Instance: (none) -> CURRENT
+[INFO]  Created an IAM role (by CloudFormation). Account=882729674333 Changes=Role: (none) -> stacksets-exec-aab626f64623152e815ce20edd8065c0 with AdministratorAccess, created 17:54:40 UTC
+[INFO]  Updated a StackSet. Name=ARL-Test-StackSet-ScpFix Changes=Parameter /arl-test/stackset-scp-test: v1 -> v2
+[INFO]  Deleted a stack instance and the StackSet. Name=ARL-Test-StackSet-ScpFix Changes=StackSet: ARL-Test-StackSet-ScpFix -> (none)
+[INFO]  Detached an SCP. Policy=p-m0hn0vpf Target=882729674333 Changes=Attached: yes -> (none) (run by Claude)
+[INFO]  Deleted an SCP. Policy=p-m0hn0vpf Changes=Policy: ARL-Test-Guardrails-Fix -> (none)
+[INFO]  Deleted an IAM role. Account=882729674333 Changes=Role: stacksets-exec-test -> (none)
+```
+
+Root rollout, same day, run from arlpsu-govcloud (times not captured):
+
+```
+[INFO]  Deleted an IAM role. Account=882729674333 Changes=Role: stacksets-exec-aab626f64623152e815ce20edd8065c0 -> (none) (AdministratorAccess detached first)
+[INFO]  Updated an SCP. Policy=ARL-Guardrails-Global (p-fk8c2yj2) Target=Root Changes=ProtectRoles Resource: (no stacksets-exec-*) -> added arn:*:iam::*:role/stacksets-exec-*
+[INFO]  Created an IAM role. Account=882729674333 Changes=Role: (none) -> stacksets-exec-test (retest)
+[INFO]  Denied: iam:AttachRolePolicy AdministratorAccess on stacksets-exec-test at Root (no change)
+```
+
+`stacksets-exec-test` is still in the sandbox and needs deleting with `OrganizationAccountAccessRole`. Superseded: the line below says the stacksets role was left in place, and it has since been deleted.
+
+Result: with the fix attached to the sandbox, the bypass is denied, and a service-managed StackSet still creates and updates. The StackSets service created `stacksets-exec-<hash>` and attached AdministratorAccess even with the fix attached, so the exemption is not needed to create it. The role `stacksets-exec-aab626f64623152e815ce20edd8065c0` was left in the sandbox. Root was not changed.
+
 Failed and denied attempts on 2026-11-29 changed nothing: sends at 14:10:25, 14:10:30, 14:19:49, 14:20:13, and 14:44:15 (Section 8.1). The first round of role deletions was confirmed by a `list-roles` query at about 14:20:40 that returned no `ARL-SES-Sender*` or `ARL-Test*` roles. The 14:44:30 deletion was confirmed the same way.
 
 Local-only changes on the admin workstation (not AWS). These times are **local (Eastern)**, not UTC, and only the backup time is exact. The others are approximate, so no seconds are shown:

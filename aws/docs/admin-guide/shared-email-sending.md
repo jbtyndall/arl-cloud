@@ -34,7 +34,8 @@ The PNG has the editable diagram embedded. Edit `shared-email-sending-architectu
 | `ses:FromAddress` lock | Tested with `SendEmail` only. Not tested with `SendRawEmail` or when header and envelope From differ |
 | Production access (out of sandbox) | Not requested. Every sending account is in the SES sandbox |
 | Onboarding and back-out scripts | Run live in ARL-ITS-Sandbox on 2026-11-29: role create, recipient create, send as the new role (allowed) and from another address (denied), back-out of the role and a pending recipient, and a rerun that skipped cleanly. `-DetachScp` was only run with `-WhatIf`. Not tested on any other account |
-| StackSet onboarding | Untested. The scripts below are the current path |
+| StackSet onboarding | Template written and passes `validate-template` (`aws/govcloud/ses/ses-sender-role-stackset.yaml`). Never deployed. The scripts below are the current path |
+| `stacksets-exec-*` bypass of `ProtectRoles` | Closed at Root on 2026-11-29 (`aws/govcloud/docs/guardrails-stacksets-exec-fix.md`). Before that, any account admin could get around the role protection |
 | Event destination, alarms, CloudTrail confirmation of sends | Not built |
 | Attached SCP scope | ARL-ITS-Sandbox only |
 
