@@ -622,7 +622,18 @@ Root rollout, same day, run from arlpsu-govcloud (times not captured):
 [INFO]  Denied: iam:AttachRolePolicy AdministratorAccess on stacksets-exec-test at Root (no change)
 ```
 
-`stacksets-exec-test` is still in the sandbox and needs deleting with `OrganizationAccountAccessRole`. Superseded: the line below says the stacksets role was left in place, and it has since been deleted.
+`stacksets-exec-test` is still in the sandbox and needs deleting with `OrganizationAccountAccessRole`. `stacksets-exec-aab626…` was deleted, then recreated by StackSets on the next deployment, so it is a normal per-account role and should be left alone.
+
+StackSet sender role test, same day, ARL-ITS-Sandbox, Root fix live (times not captured):
+
+```
+[INFO]  Created a StackSet. Name=ARL-Test-SesSenderRole Changes=StackSet: (none) -> ses-sender-role-stackset.yaml, SenderName=StackSetTest, FromAddress=stackset-test@aws.arl.psu.edu
+[INFO]  Created a stack instance. Account=882729674333 Changes=Role: (none) -> ARL-SES-Sender-StackSetTest
+[INFO]  Denied (no change): PutRolePolicy, AttachRolePolicy, UpdateAssumeRolePolicy, DeleteRole on ARL-SES-Sender-StackSetTest as the SSO admin
+[INFO]  Updated a stack directly. Stack=StackSet-ARL-Test-SesSenderRole-609b489f-... Changes=FromAddress: stackset-test@ -> anything@ (accepted, then UPDATE_ROLLBACK_FAILED, role unchanged)
+[INFO]  Denied (no change): DeleteStack on the StackSet's stack (ValidationError)
+[INFO]  Deleted the stack instance and the StackSet. Changes=Role: ARL-SES-Sender-StackSetTest -> (none)
+```
 
 Result: with the fix attached to the sandbox, the bypass is denied, and a service-managed StackSet still creates and updates. The StackSets service created `stacksets-exec-<hash>` and attached AdministratorAccess even with the fix attached, so the exemption is not needed to create it. The role `stacksets-exec-aab626f64623152e815ce20edd8065c0` was left in the sandbox. Root was not changed.
 

@@ -2,7 +2,7 @@
 
 Last updated: 2026-11-29
 
-Status: **Applied at Root 2026-11-29** after the sandbox test passed. Live p-fk8c2yj2 matches `proposed/ARL-Guardrails-Global.json`, and the retest at Root denied the bypass. The export `ARL-Guardrails-Global.json` was updated to match. The temporary test SCP and StackSet are deleted. Still to do: delete the retest role `stacksets-exec-test` in ARL-ITS-Sandbox (needs `OrganizationAccountAccessRole`, because the fix now blocks the SSO admin), remove `proposed/` once committed, and tell Cybersecurity and ITS. The write log is in `centralized-ses-email-sending.md` Section 10.
+Status: **Applied at Root 2026-11-29** after the sandbox test passed. Live p-fk8c2yj2 matches the export `aws/govcloud/scps/ARL-Guardrails-Global.json`, and the retest at Root denied the bypass. The export `ARL-Guardrails-Global.json` was updated to match. The temporary test SCP and StackSet are deleted. Still to do: delete the retest role `stacksets-exec-test` in ARL-ITS-Sandbox (needs `OrganizationAccountAccessRole`, because the fix now blocks the SSO admin), and tell Cybersecurity and ITS. The write log is in `centralized-ses-email-sending.md` Section 10.
 
 ## Test results (2026-11-29)
 
@@ -37,7 +37,7 @@ Any account administrator can get past every statement that exempts `stacksets-e
 
 ## Proposed change
 
-One line in the `ProtectRoles` `Resource` list: `arn:*:iam::*:role/stacksets-exec-*`. The file is `aws/govcloud/scps/proposed/ARL-Guardrails-Global.json`. Compare with the current export (`diff` shows only that line). The new size is 3766 bytes, under the 5,120 byte limit.
+One line in the `ProtectRoles` `Resource` list: `arn:*:iam::*:role/stacksets-exec-*`. The result is the export `aws/govcloud/scps/ARL-Guardrails-Global.json` (the old version is in git history, and `diff` between them shows only that line). The new size is 3766 bytes, under the 5,120 byte limit.
 
 Why one line is enough: the other statements are bypassed by assuming a self-made `stacksets-exec-*` role with admin rights. Once `ProtectRoles` also covers that name, an account administrator cannot attach a policy to such a role, so the role is useless to them. The exempt principals (ARL-ITSCloudAdminRole, CT-GlobalAdmin, and so on) can still manage these roles.
 
@@ -67,7 +67,7 @@ After the sandbox test passes:
 
 1. Update p-fk8c2yj2 at Root with the proposed JSON (`aws organizations update-policy`). One write that affects every account.
 2. Re-run the bypass test in the sandbox and confirm a baseline stack still updates cleanly.
-3. Re-export the policy into `aws/govcloud/scps/`, move the proposed file's contents there, and delete `proposed/`.
+3. Update the export in `aws/govcloud/scps/` (done), and delete the temporary `proposed/` folder (done).
 4. Tell Cybersecurity and ITS. This was an existing gap, not an SES problem.
 
 **Rollback.** The export in `aws/govcloud/scps/` now holds the fixed policy. The old policy is in git history (the commit before the fix). In Git Bash from the repo root, pick that commit with `git log --oneline -- aws/govcloud/scps/ARL-Guardrails-Global.json`, then:
@@ -77,7 +77,7 @@ git show <old-commit>:aws/govcloud/scps/ARL-Guardrails-Global.json > scratch-rol
 aws organizations update-policy --policy-id p-fk8c2yj2 --content file://scratch-rollback.json --profile arlpsu-govcloud --region us-gov-west-1
 ```
 
-Run the lines one at a time and delete `scratch-rollback.json` afterward. If that is not committed yet, the old policy is also the proposed file minus the one `stacksets-exec-*` line.
+Run the lines one at a time and delete `scratch-rollback.json` afterward. The old policy is the current one minus the one `stacksets-exec-*` line.
 
 ## Open questions
 

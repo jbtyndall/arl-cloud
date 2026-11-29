@@ -34,7 +34,7 @@ The PNG has the editable diagram embedded. Edit `shared-email-sending-architectu
 | `ses:FromAddress` lock | Tested with `SendEmail` only. Not tested with `SendRawEmail` or when header and envelope From differ |
 | Production access (out of sandbox) | Not requested. Every sending account is in the SES sandbox |
 | Onboarding and back-out scripts | Run live in ARL-ITS-Sandbox on 2026-11-29: role create, recipient create, send as the new role (allowed) and from another address (denied), back-out of the role and a pending recipient, and a rerun that skipped cleanly. `-DetachScp` was only run with `-WhatIf`. Not tested on any other account |
-| StackSet onboarding | Template written and passes `validate-template` (`aws/govcloud/ses/ses-sender-role-stackset.yaml`). Never deployed. The scripts below are the current path |
+| StackSet onboarding | Template `aws/govcloud/ses/ses-sender-role-stackset.yaml` deployed to ARL-ITS-Sandbox on 2026-11-29 and removed. As the SSO admin, `PutRolePolicy`, `AttachRolePolicy`, `UpdateAssumeRolePolicy`, and `DeleteRole` on the deployed role were all denied, and the From lock stayed intact. A direct `update-stack` on the StackSet's stack was accepted and ended in `UPDATE_ROLLBACK_FAILED` (the role was not changed). The StackSet still showed `CURRENT`. Deleting the stack instance from arlpsu-govcloud cleaned it up. Not tested: drift detection, per-account parameter overrides, a second account. The scripts below are still the working path |
 | `stacksets-exec-*` bypass of `ProtectRoles` | Closed at Root on 2026-11-29 (`aws/govcloud/docs/guardrails-stacksets-exec-fix.md`). Before that, any account admin could get around the role protection |
 | Event destination, alarms, CloudTrail confirmation of sends | Not built |
 | Attached SCP scope | ARL-ITS-Sandbox only |
@@ -83,6 +83,26 @@ Then run it without `-WhatIf` and answer the confirmation prompt:
 ```
 
 The script assumes `OrganizationAccountAccessRole` from `arlpsu-govcloud`, creates the role and policy, and restores your credentials. It refuses to overwrite an existing role. It was run live in ARL-ITS-Sandbox (design doc Section 10).
+
+### 3.1a Onboard with a StackSet (alternative)
+
+Tested once in ARL-ITS-Sandbox (Section 2). The template is `aws/govcloud/ses/ses-sender-role-stackset.yaml`. It creates the same role and policy as 3.1, deployed from arlpsu-govcloud, so an account admin cannot change the role. Run from the repo root in Git Bash against arlpsu-govcloud, one line at a time. The first line creates the StackSet. Create it once, and add accounts to it as instances. For a different role name or From address, the safe path is a separate StackSet with its own parameters. StackSets also support per-account parameter overrides, but I have not tested them here.
+
+```
+aws cloudformation create-stack-set --stack-set-name ARL-SES-Sender-Alerts --template-body file://aws/govcloud/ses/ses-sender-role-stackset.yaml --parameters ParameterKey=SenderName,ParameterValue=Alerts ParameterKey=FromAddress,ParameterValue=alerts@aws.arl.psu.edu --capabilities CAPABILITY_NAMED_IAM --permission-model SERVICE_MANAGED --auto-deployment Enabled=false --profile arlpsu-govcloud --region us-gov-west-1
+aws cloudformation create-stack-instances --stack-set-name ARL-SES-Sender-Alerts --deployment-targets OrganizationalUnitIds=r-tgcj,Accounts=<ACCOUNT_ID>,AccountFilterType=INTERSECTION --regions us-gov-west-1 --profile arlpsu-govcloud --region us-gov-west-1
+```
+
+`r-tgcj` is the organization root. `AccountFilterType=INTERSECTION` limits the deployment to the listed account. Check the account list before running, because a mistake here deploys to the wrong account. Check progress with `aws cloudformation list-stack-instances --stack-set-name ARL-SES-Sender-Alerts --profile arlpsu-govcloud --region us-gov-west-1`.
+
+**Back out:** delete the instance, then the StackSet.
+
+```
+aws cloudformation delete-stack-instances --stack-set-name ARL-SES-Sender-Alerts --deployment-targets OrganizationalUnitIds=r-tgcj,Accounts=<ACCOUNT_ID>,AccountFilterType=INTERSECTION --regions us-gov-west-1 --no-retain-stacks --profile arlpsu-govcloud --region us-gov-west-1
+aws cloudformation delete-stack-set --stack-set-name ARL-SES-Sender-Alerts --profile arlpsu-govcloud --region us-gov-west-1
+```
+
+**Do not edit the stack inside the member account.** A direct `update-stack` is accepted, fails, and leaves the stack in `UPDATE_ROLLBACK_FAILED` while the StackSet still shows `CURRENT`. Deleting the stack instance from arlpsu-govcloud recovers it. Change the role by updating the StackSet.
 
 ### 3.2 Attach or detach the SCP
 
@@ -176,4 +196,6 @@ Run the lines one at a time. Recipient identities that the team verified in its 
 
 ## 5. Known gaps
 
-See design doc Section 9 for the full list. The ones that matter to operators: production access per account, `ses:FromAddress` with `SendRawEmail`, CloudTrail confirmation of `SendEmail`, and the StackSet onboarding path.
+See design doc Section 9 for the full list. The ones that matter to operators: production access per account, `ses:FromAddress` with `SendRawEmail`, CloudTrail confirmation of `SendEmail`, and the StackSet onboarding path (tested once, Section 3.1a).
+
+The role protection depends on `ARL-Guardrails-Global`. Until 2026-11-29, any account admin could bypass it by creating a role named `stacksets-exec-*`. That is fixed at Root (`aws/govcloud/docs/guardrails-stacksets-exec-fix.md`). If you change the guardrails, re-run the bypass test described there.
