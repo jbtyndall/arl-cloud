@@ -47,7 +47,7 @@ You do not need to write code. You do need to be comfortable signing in to AWS a
 
 Three things limit what a sender can do:
 
-- **The role is locked to one From address.** The role's policy uses the `ses:FromAddress` condition, so it can send as `alerts@aws.arl.psu.edu` and nothing else.
+- **The role is locked to one From address.** The role's policy uses the `ses:FromAddress` condition, so a send with any other From address is denied.
 - **The SCP `ARL-Deny-SES-Send-Except-Approved`** (p-iyjam8nn) blocks SES sending from any other role in the account. It is attached to ARL-ITS-Sandbox only.
 - **The SCP `ARL-Guardrails-Global`** (p-fk8c2yj2, attached at the organization root) stops account administrators from editing or deleting `ARL-*` roles. A sender role cannot be loosened by someone in the sending account.
 
@@ -302,11 +302,11 @@ Remove `-WhatIf` and answer the prompt to run it. A role created this way is not
 | SPF, DKIM, DMARC on a delivered message | Tested. Evidence: `aws/govcloud/ses/evidence/2026-11-29/test-email-headers.md` |
 | Cross-account send, approved role | Tested from ARL-ITS-Sandbox |
 | Unapproved role denied | Tested. Not known whether the identity policy or the SCP did it |
-| `ses:FromAddress` lock | Tested with `SendEmail` only. Not tested with `SendRawEmail` or when the header and envelope From differ |
-| StackSet deploy (CLI) | Deployed to ARL-ITS-Sandbox and removed on 2026-11-29. IAM changes to the deployed role from the sandbox admin were all denied, and the From lock stayed intact |
+| `ses:FromAddress` lock | Tested 2026-11-29. A wrong From is denied for `SendEmail` and `SendRawEmail`. Raw messages with a different header From were accepted, but the recipient's inbox showed the envelope From, so SES replaced the header. Checked in Outlook only |
+| StackSet deploy and update (CLI) | Deployed to ARL-ITS-Sandbox, updated (`update-stack-set` changed the From address and the role condition), and removed on 2026-11-29. IAM changes to the deployed role from the sandbox admin were all denied |
 | StackSet in the console | **Not yet walked through.** Steps are written from the CLI test and the CloudFormation console layout. Screen labels may differ. Correct this guide the first time you use it |
 | Drift detection, per-account parameter overrides, a second account | Not tested |
-| Scripts | Run live in ARL-ITS-Sandbox. `-DetachScp` was only run with `-WhatIf` |
+| Scripts | Run live in ARL-ITS-Sandbox, including `-DetachScp` (2026-11-29). The SCP was re-attached afterward |
 | Production access (out of the SES sandbox) | Not requested. Every sending account is in the sandbox |
 | Event destination, alarms, CloudTrail confirmation of sends | Not built |
 | Attached SCP scope | ARL-ITS-Sandbox only |
@@ -318,7 +318,7 @@ Until production access is sorted out, a sending account can send only to recipi
 The design doc, Section 9, has the full list. The ones that matter to operators:
 
 - Production access per account.
-- `ses:FromAddress` with `SendRawEmail`.
+- Sending an attachment. SES `SendEmail` accepts an attachments list (shown in the CLI help), and the role policy allows it, but no attachment has been sent yet.
 - CloudTrail confirmation of `SendEmail`.
 - The StackSet console steps and drift behavior (above).
 

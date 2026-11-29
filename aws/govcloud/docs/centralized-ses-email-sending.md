@@ -638,6 +638,36 @@ StackSet sender role test, same day, ARL-ITS-Sandbox, Root fix live (times not c
 
 Result: with the fix attached to the sandbox, the bypass is denied, and a service-managed StackSet still creates and updates. The StackSets service created `stacksets-exec-<hash>` and attached AdministratorAccess even with the fix attached, so the exemption is not needed to create it. The role `stacksets-exec-aab626f64623152e815ce20edd8065c0` was left in the sandbox. Root was not changed.
 
+StackSet and From lock test, 2026-11-29, ARL-ITS-Sandbox, run as the SSO admin from arlpsu-govcloud. Times are approximate (about 20:35 to 20:50 UTC). Per-step seconds were not captured, so none are shown:
+
+```
+[2026-11-29 20:35] [INFO]  Created a StackSet. StackSet=ARL-SES-Sender-Test Account=117021256943 Changes=StackSet: (none) -> ARL-SES-Sender-Test (SERVICE_MANAGED, SenderName=Test, FromAddress=test@aws.arl.psu.edu)
+[2026-11-29 20:36] [INFO]  Created a stack instance. StackSet=ARL-SES-Sender-Test Target=ARL-ITS-Sandbox (882729674333) Region=us-gov-west-1 Changes=Instance: (none) -> CURRENT. CloudFormation created role ARL-SES-Sender-Test
+[2026-11-29 20:38] [INFO]  Send: SES accepted a message from ARL-SES-Sender-Test. From=test@aws.arl.psu.edu To=jbt8@arl.psu.edu (SendEmail, matching From)
+[2026-11-29 20:39] [INFO]  Send: SES accepted a raw message from ARL-SES-Sender-Test. Envelope From=test@aws.arl.psu.edu, header From=other@aws.arl.psu.edu To=jbt8@arl.psu.edu
+[2026-11-29 20:41] [INFO]  Updated a StackSet. StackSet=ARL-SES-Sender-Test Changes=FromAddress: test@aws.arl.psu.edu -> test2@aws.arl.psu.edu. Role condition ses:FromAddress confirmed test2@aws.arl.psu.edu
+[2026-11-29 20:43] [INFO]  Send: SES accepted a raw message from ARL-SES-Sender-Test. Envelope From=test2@aws.arl.psu.edu, header From=president@psu.edu To=jbt8@arl.psu.edu
+[2026-11-29 20:47] [INFO]  Deleted a stack instance and the StackSet. StackSet=ARL-SES-Sender-Test Changes=ARL-SES-Sender-Test -> (none). Role ARL-SES-Sender-Test confirmed gone
+```
+
+Result: `SendEmail` and `SendRawEmail` with a non-matching `--from-email-address` were denied. Two raw messages whose header From differed from the envelope From (`other@aws.arl.psu.edu`, and `president@psu.edu`) were accepted by SES, but the recipient's inbox (Outlook, checked by John) showed the envelope From (`test@` and `test2@aws.arl.psu.edu`). SES replaced the header From, so the lock held. An earlier version of this note called it a hole. That was wrong. Not checked: the raw headers of those two messages, and other mail clients.
+
+Scripted-path test and `-DetachScp`, 2026-11-29, ARL-ITS-Sandbox, from the management account. Times are UTC and come from the script output. The auto-mode classifier blocked the first attempt. John approved the retry:
+
+```
+[2026-11-29 20:58:01] [INFO]  Created an IAM role in ARL-ITS-Sandbox. RoleName=ARL-SES-Sender-Scripted Changes=Role: (none) -> ARL-SES-Sender-Scripted
+[2026-11-29 20:58:03] [INFO]  Attached an inline policy in ARL-ITS-Sandbox. RoleName=ARL-SES-Sender-Scripted Changes=Policy: (none) -> send-as-scripted (ses:FromAddress=scripted@aws.arl.psu.edu)
+[2026-11-29 20:58:09] [INFO]  Deleted an inline policy in ARL-ITS-Sandbox. RoleName=ARL-SES-Sender-Scripted Changes=Policy: send-as-scripted -> (none)
+[2026-11-29 20:58:13] [INFO]  Deleted an IAM role in ARL-ITS-Sandbox. RoleName=ARL-SES-Sender-Scripted Changes=Role: ARL-SES-Sender-Scripted -> (none)
+[2026-11-29 20:58:16] [INFO]  Detached a Service Control Policy. PolicyId=p-iyjam8nn Target=882729674333 Changes=SCP attachment: p-iyjam8nn -> (none)
+```
+
+The SCP was re-attached right after (the attach time was not captured, about 20:59):
+
+```
+[2026-11-29 20:59] [INFO]  Attached a Service Control Policy. PolicyId=p-iyjam8nn Target=ARL-ITS-Sandbox (882729674333) Changes=Direct SCPs on target: FullAWSAccess -> FullAWSAccess, ARL-Deny-SES-Send-Except-Approved. Confirmed with list-targets-for-policy
+```
+
 Failed and denied attempts on 2026-11-29 changed nothing: sends at 14:10:25, 14:10:30, 14:19:49, 14:20:13, and 14:44:15 (Section 8.1). The first round of role deletions was confirmed by a `list-roles` query at about 14:20:40 that returned no `ARL-SES-Sender*` or `ARL-Test*` roles. The 14:44:30 deletion was confirmed the same way.
 
 Local-only changes on the admin workstation (not AWS). These times are **local (Eastern)**, not UTC, and only the backup time is exact. The others are approximate, so no seconds are shown:
