@@ -13,7 +13,6 @@ Keep this repo private. Exports and docs contain account IDs.
 | `azure/` | Azure. Stub for now. See `azure/README.md` |
 | `kion/` | Kion, which manages accounts and cloud rules across clouds. Stub for now. See `kion/README.md` |
 | `scripts/` | PowerShell operational scripts that run against one or more clouds. See `scripts/README.md` |
-| `evidence/` | Dated compliance evidence, such as screenshots and exports captured for a specific request |
 | `tools/` | Workstation fixes. `tools/aws-cli-tls-fix/` fixes AWS CLI `CERTIFICATE_VERIFY_FAILED` errors caused by ARL TLS inspection |
 
 ## Conventions

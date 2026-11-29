@@ -1,6 +1,6 @@
 # SES evidence for Cybersecurity, 2026-11-23
 
-Internal index. Not part of the upload set. AWS account `arl-its` (890884507059), region US-Gov-West (`us-gov-west-1`) unless noted. Console pages were captured while signed in as `AdministratorAccess/jh.jbt8@arl.psu.edu`.
+Supports [IT-217679](https://help.arl.psu.edu/projects/IT/issue/IT-217679), the DNS Records Request for the new subdomain `aws.arl.psu.edu`. Internal index. Not part of the upload set. AWS account `arl-its` (890884507059), region US-Gov-West (`us-gov-west-1`) unless noted. Console pages were captured while signed in as `AdministratorAccess/jh.jbt8@arl.psu.edu`.
 
 Screenshot capture times come from the file names (local Eastern time, UTC-05:00).
 

@@ -10,7 +10,7 @@ Documentation, exports, and tools for ARL's AWS GovCloud organization and its co
 | `commercial/docs/` | Commercial payer account, IAM Identity Center, CFO billing and Marketplace access. Start with `commercial-payer-account-and-idc.md` |
 | `govcloud/docs/` | GovCloud design docs and findings. Start with `centralized-ses-email-sending.md`. Networking and Palo Alto firewall docs are in `networking/` |
 | `govcloud/scps/` | Exports of the org's Service Control Policies: policy JSON, metadata, and attachment targets |
-| `govcloud/ses/` | SES identity policy and SCP files for the centralized SES design |
+| `govcloud/ses/` | SES identity policy and SCP files for the centralized SES design. `evidence/2026-11-23/` is the evidence package for ticket IT-217679 (DNS request for `aws.arl.psu.edu`) |
 | `govcloud/monitoring/` | Firewall monitoring CloudFormation stack, Lambda code, and tests. See `govcloud/docs/firewall-monitoring.md` |
 
 Tools that run on a workstation are in the top-level `tools/` folder.

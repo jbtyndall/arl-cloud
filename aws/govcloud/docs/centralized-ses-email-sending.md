@@ -7,7 +7,7 @@
 | **Last updated** | 2026-11-23 |
 | **Region** | `us-gov-west-1` (AWS GovCloud US-West) |
 | **Sending domain** | `aws.arl.psu.edu` |
-| **Related ticket** | DNS request for SES DKIM, MAIL FROM, and DMARC records (submitted about 4 months ago, pending Cybersecurity approval) |
+| **Related ticket** | [IT-217679](https://help.arl.psu.edu/projects/IT/issue/IT-217679), DNS Records Request for new subdomain `aws.arl.psu.edu` (SES DKIM, MAIL FROM, and DMARC records). Submitted about 4 months ago, pending Cybersecurity approval |
 
 ---
 
@@ -430,7 +430,7 @@ For each capture, include a timestamp. In PowerShell run `Get-Date -Format o` be
 ## 9. Open items
 
 1. ~~Survey other accounts for current SES use.~~ Done (Section 4.1). No accounts have SES identities in either GovCloud region.
-2. **DNS ticket** is waiting on the evidence in Section 8.
+2. **DNS ticket** ([IT-217679](https://help.arl.psu.edu/projects/IT/issue/IT-217679)) is waiting on the evidence in Section 8. The evidence package is in `aws/govcloud/ses/evidence/2026-11-23/`.
 3. **Confirm sender needs.** Ask the researchers what they send and how, to see whether cross-account sending works for them (Section 2.4).
 4. **Production access** request for SES.
 5. **Test identities** `aws@arl.psu.edu` and `jbt8@arl.psu.edu`: decide whether to delete.
@@ -443,7 +443,7 @@ For each capture, include a timestamp. In PowerShell run `Get-Date -Format o` be
 12. **Decide where SCP changes are tracked.** SCPs live only in AWS Organizations. Keep the exports in `aws/govcloud/scps/` current whenever one changes.
 13. **Expired `ARL Root CA` certificate** (expired 2023-11-11) is still in the Windows root store on the admin workstation. Tell the team that manages workstation certificates.
 14. **`ARL-ITS` can read the org's SCPs, and I do not know why.** On 2026-11-23 16:35 UTC, `describe-policy` and `list-targets-for-policy` on `p-iyjam8nn` succeeded from the `arl-its-govcloud` profile, and the console showed the SCP page with Edit, Delete, and Attach buttons. The delegated services listed for `ARL-ITS` do not include Organizations, and `describe-resource-policy` from the management account found no delegation policy. Not tested whether `ARL-ITS` can change SCPs, and it should not be tested by changing one. Find out before Cybersecurity asks who can edit the guardrails.
-15. **CloudTrail log files are not KMS-encrypted** (trail details page shows SSE-KMS "Not enabled"), in addition to the trail being account-level (item 8). Both are visible in `evidence/2026-11-23/08-cloudtrail-trail-details.png`.
+15. **CloudTrail log files are not KMS-encrypted** (trail details page shows SSE-KMS "Not enabled"), in addition to the trail being account-level (item 8). Both are visible in `aws/govcloud/ses/evidence/2026-11-23/08-cloudtrail-trail-details.png`.
 
 ---
 
