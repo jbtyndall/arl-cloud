@@ -1,6 +1,6 @@
 # AWS Account Closure
 
-Last updated: 2026-11-28
+Last updated: 2026-11-29
 
 When a project with an associated AWS account is completed, if there is to be no further sustaining activity supported by overhead funds, the project account should be closed. GovCloud accounts are closed by closing their underlying commercial account.
 
@@ -53,6 +53,11 @@ The account closure process should not be started until the month AFTER the proj
    - Commercial: ARL-ITS (808000717462), regions us-east-1, us-east-2, us-west-1, and us-west-2, for the commercial account
    - CLI equivalent per region: `aws guardduty stop-monitoring-members --detector-id <id> --account-ids <account-id>`. A suspended member shows as `Disabled`.
    - The Firewall Manager admin account is also 890884507059 (see the next step).
+   - Practical notes from the J9-RAG closure:
+     - The standard `AdministratorAccess` SSO role is denied by the SCP, so use `CT-GlobalAdmin` Kion short-term keys for the ITS account, or sign in to the console as `ARL-ITSCloudAdminRole`.
+     - Commercial ITS (808000717462) had no CLI profile set up. Either add a stub profile for the Kion keys or use the console.
+     - If the terminal cannot open a browser, use `aws sso login --profile <name> --no-browser`.
+     - Suspend in every region listed above. A missed region leaves that detector active.
 6a. Remove the GovCloud account from Firewall Manager policy scope. The `SecurityGroup-Audit` policy applies to every account in the organization and deploys an `FMManagedSGContentAuditConfigRule...` Config rule into each member account. Add the account to the policy's exclude list from the Firewall Manager admin account (890884507059). The rule cannot be deleted from inside the member account. After the exclusion, Firewall Manager removed the rule on its own (verified for 699132915126 in us-gov-west-1). If it lingers, it is idle without a Config recorder and does not need to block closure.
 7. Log into the commercial account AWS Console using the root user (primary account email) by performing a password reset on the account.
    - Delete any remaining CloudFormation stacks in all US regions, except for the cloudformation-service-role stack
@@ -74,3 +79,19 @@ aws cloudformation delete-stack-instances --call-as DELEGATED_ADMIN --stack-set-
 aws cloudformation delete-stack-instances --call-as DELEGATED_ADMIN --stack-set-name ARL-Compliance-CloudTrail --accounts 123456789012 --regions us-east-2 --retain-stacks
 aws cloudformation delete-stack-instances --call-as DELEGATED_ADMIN --stack-set-name ARL-Compliance-DeleteDefaultVPCs --accounts 123456789012 --regions us-east-2 --retain-stacks
 ```
+
+## AWS CLI notes for cleanup
+
+- Always pass `--profile`. Commercial and GovCloud SSO logins are separate sessions.
+- On the commercial profiles, plain `aws sts get-caller-identity` failed with `InvalidClientTokenId`. Adding `--endpoint-url https://sts.us-east-1.amazonaws.com` worked.
+- Commercial S3 calls need `--region us-east-1`. Without it, `list-buckets` returned `InvalidToken`.
+- A profile name in `~/.aws/credentials` that matches an SSO profile in `~/.aws/config` takes precedence over SSO. Stale static keys there will break SSO logins. Remove short-term Kion key profiles from `credentials` when the closure is done.
+- In Git Bash, pass JSON to `delete-objects` as `file://` with a path from `cygpath -m`. Inline JSON hit "Argument list too long".
+
+## Closure log
+
+| Project | GovCloud account | Commercial account | Initiated | Expected final | Status |
+|--- | --- | --- | --- | --- | ---|
+| ARL-CMS-J9-RAG (Kion project 54) | 699132915126 | 858977493204 | 2026-11-28 | 2027-02-26 | Closure initiated. In 90-day hold. Remaining: delete in Kion and archive the project, then delete the StackSet instances. |
+
+Kept in place during cleanup because they are managed centrally: the `cloudtamer-service-role` stacks, the StackSet-owned stacks (`ARL-Compliance-CloudTrail`, `ARL-Default-Roles`, `ARL-Compliance-DeleteDefaultVPCs`), and the `arl-compliance-BaselineCloudTrail` trail. Funding: no Kion spend plan was created. The funding source expired in July 2026, and ITS covers charges from 12/1 onward. A final November charge is still being resolved.

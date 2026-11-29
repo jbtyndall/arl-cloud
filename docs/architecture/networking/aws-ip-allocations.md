@@ -61,9 +61,9 @@
 | **gids-nimbus-vpc** | **10.251.81.0/24** | | | **Project VPC - GIDS-Nimbus**
 | | | gids-nimbus-subnet-a | 10.251.81.0/25 | Project subnet in AZ A
 | | | gids-nimbus-subnet-b | 10.251.81.128/25 | Project subnet in AZ B
-| **cms-j9-rag-vpc** | **10.251.82.0/24** | | | **Project VPC - CMS-J9-RAG**
-| | | cms-j9-rag-subnet-a | 10.251.82.0/25 | Project subnet in AZ A
-| | | cms-j9-rag-subnet-b | 10.251.82.128/25 | Project subnet in AZ B
+| ~~cms-j9-rag-vpc~~ | ~~10.251.82.0/24~~ | | | **Released 2026-11-29.** Project VPC - CMS-J9-RAG was deleted as part of account closure. Do not reuse before 2027-02-26, when the 90-day account hold ends, in case the account is reopened.
+| | | ~~cms-j9-rag-subnet-a~~ | ~~10.251.82.0/25~~ | Released
+| | | ~~cms-j9-rag-subnet-b~~ | ~~10.251.82.128/25~~ | Released
 | **gids-dcs-vpc** | **10.251.83.0/24** | | | **Project VPC - GIDS-DCS**
 | | | gids-dcs-subnet-a | 10.251.83.0/25 | Project subnet in AZ A
 | | | gids-dcs-subnet-b | 10.251.83.128/25 | Project subnet in AZ B
