@@ -8,6 +8,8 @@ Detects a hung or disconnected Palo Alto VM-Series firewall in the ARL-ITS accou
 
 **Status:** Deployed 2026-11-27 as stack `arl-monitoring-firewall` (naming convention: `arl-monitoring-<topic>`). Probe reaches both firewalls, python3.12 runs in GovCloud, and SES delivered alert emails from the sandbox. Forced-alarm test sent to both recipients. A real firewall failure has not yet exercised the alarms.
 
+This stack is the reference implementation for `docs/monitoring-standards.md`.
+
 ## What it checks
 
 EC2 status checks do not prove PAN-OS is healthy. FW2 showed "ok" in EC2 while its management plane was dead. So there are four independent signals.

@@ -1,8 +1,6 @@
 # AWS
 
-Documentation, exports, and tools for ARL's AWS GovCloud organization and its commercial master payer account (arlpsu, 193147501194). This repo exists because the original builder of the environment left without documenting it. Anything learned about how the org works goes here.
-
-Keep this repo private. The SCP export files contain AWS account IDs.
+Documentation, exports, and tools for ARL's AWS GovCloud organization and its commercial master payer account (arlpsu, 193147501194).
 
 ## Layout
 
