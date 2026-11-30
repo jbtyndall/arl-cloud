@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Owner** | John Tyndall |
-| **Status** | Domain verified and cross-account send tested in `ARL-ITS-Sandbox` (2026-11-29). Identity policy applied. SCP attached to `ARL-ITS-Sandbox` only. Per-message send log built and tested from the sandbox (item 20). Not yet in use by any team: no bounce or complaint alarms, no production access request, no real account onboarded |
+| **Status** | Domain verified and cross-account send tested in `ARL-ITS-Sandbox` (2026-11-29). Identity policy applied. SCP attached to `ARL-ITS-Sandbox` only. No per-message send log: one was built and dropped 2026-11-30 (item 20). Not yet in use by any team: no bounce or complaint alarms, no production access request, no real account onboarded |
 | **Last updated** | 2026-11-30 |
 | **Guides** | Admin: `aws/docs/admin-guide/shared-email-sending.md`. User: `aws/docs/user-guide/shared-email-sending.md` |
 | **Region** | `us-gov-west-1` (AWS GovCloud US-West) |
@@ -85,7 +85,7 @@ flowchart LR
 | 1 | Identity sending authorization policy | `aws.arl.psu.edu` identity in `ARL-ITS` | Resource side: only org principals matching `ARL-SES-Sender-*` can use the identity |
 | 2 | SCP deny on `ses:Send*` | Management account, applied to member accounts | Guardrail side: nobody outside the approved role pattern can send, regardless of local permissions |
 | 3 | Role naming convention `ARL-SES-Sender-<purpose>` | Each sending account | Existing `ProtectRoles` SCP already blocks edits to `ARL-*` roles except by ITS admin roles, so researchers cannot widen a sender role |
-| 4 | Configuration set `arl-ses-send-log` with an event destination | Each sending account, forwarding to `ARL-ITS` | Records send, delivery, bounce, and complaint events for every send that names the set. SES looks for the set in the sending account, so each one needs its own (item 20) |
+| 4 | ~~Configuration set `arl-ses-send-log` with an event destination~~ | Dropped 2026-11-30 | Logged only sends that name the set, and nothing can force that (item 20, `ses-send-log-options.md`) |
 | 5 | CloudWatch alarms | `ARL-ITS` | Alerts on bounce and complaint rates |
 | 6 | CloudTrail (baseline trail) | Already in place | Logs SES management and API activity |
 
@@ -187,7 +187,7 @@ Captured 2026-11-22 around 22:51 UTC (`arl-its-govcloud`) and 2026-11-23 around 
 | Identity sending policy | None at first (`Policies: {}`). **Applied 2026-11-23 15:23 UTC**, see Section 10 |
 | SES account | Sandbox (production access not enabled). Quota 200 per 24 hours, 1 per second |
 | Other identities | `aws@arl.psu.edu` and `jbt8@arl.psu.edu` (verified, likely test leftovers) |
-| Configuration set | `arl-ses-send-log` (Firehose destination, from `ses-send-log.yaml`). The console-default `my-first-configuration-set` was deleted 2026-11-30 |
+| Configuration set | `arl-ses-send-log` (Firehose destination, from `ses-send-log.yaml`). Idle: the send log was dropped 2026-11-30 (items 20 and 21). The console-default `my-first-configuration-set` was deleted 2026-11-30 |
 | Inbound receiving | `DescribeActiveReceiptRuleSet` returned `InvalidAction` in `us-gov-west-1` |
 | CloudTrail | `arl-compliance-BaselineCloudTrail`: multi-region, logging, log file validation on, management events (read and write) on, delivering to central log archive bucket, no delivery errors |
 
@@ -232,7 +232,7 @@ Each step is approved before it runs. Completed steps are crossed out. Every cha
 1. ~~**Survey the other accounts** for existing SES use (Section 3).~~ Done 2026-11-23, no existing senders (Section 4.1).
 2. ~~**DNS:** Cybersecurity creates the six records from the ticket. Confirm the identity moves to `SUCCESS` for verification, DKIM, and MAIL FROM.~~ Done 2026-11-29. All six records resolve publicly and all three statuses are `SUCCESS`. SES had already given up (`FAILED`), so verification had to be retried in the console (Section 10).
 3. ~~**Identity policy** on `aws.arl.psu.edu` (Section 6.1).~~ Done 2026-11-23 (Section 10).
-4. **Event destination** on the configuration set, sent to CloudWatch. Make it the identity's default configuration set. Add alarms on bounce and complaint rate.
+4. ~~**Event destination** on the configuration set, sent to CloudWatch. Make it the identity's default configuration set. Add alarms on bounce and complaint rate.~~ Dropped 2026-11-30. Alarms need the configuration set on every send, which nothing can force (item 20).
 5. **SCP rollout** (Section 6.2):
    1. Create the policy as its own named SCP.
    2. Attach it only to `ARL-ITS-Sandbox`.
@@ -455,7 +455,7 @@ The identity `jbt8@arl.psu.edu` was left in the `ARL-ITS-Sandbox` SES account on
 |---|---|---|
 | CloudTrail enabled | **Done** | Trail `arl-compliance-BaselineCloudTrail`: multi-region, `IsLogging: true`, log file validation on, management events (All), delivered 2026-11-22 17:49 EST with no error |
 | Org-wide trail | Not an org trail | The trail is account-level (`IsOrganizationTrail: false`). Confirm with the log archive team that member accounts also deliver to the central bucket |
-| SES send activity | **Partly done** | Per-message log built and tested from ARL-ITS-Sandbox on 2026-11-29 (item 20). It records only sends that name the configuration set, and IAM cannot require that. Bounce and complaint alarms are not built |
+| SES send activity | **Not available** | No per-message record. The log built on 2026-11-29 was dropped 2026-11-30 because IAM cannot require the configuration set (item 20, `ses-send-log-options.md`). CloudTrail shows who assumed a sender role. Bounce and complaint alarms are not built |
 | Scope of CloudTrail for SES | Caveat | CloudTrail covers management and API activity (identity and policy changes). Per-message send monitoring comes from SES event publishing. Verify this wording against the SES documentation before sending to Damian |
 
 ### 8.4 Proof-capture checklist
@@ -467,7 +467,7 @@ For each capture, include a timestamp. In PowerShell run `Get-Date -Format o` be
 - [x] Negative and positive send tests (sandbox 2026-11-23, cross-account 2026-11-29). CloudTrail lookup on 2026-11-29 found no `SendEmail` events in ARL-ITS or ARL-ITS-Sandbox (see Section 10)
 - [ ] Receipt rule set check
 - [ ] Trail status and event selectors
-- [ ] Configuration set event destination (built, evidence not captured: item 20)
+- [ ] ~~Configuration set event destination~~ Dropped with the send log (item 20)
 - [ ] CloudWatch alarms on bounce and complaint rates
 - [x] DNS verification (`SUCCESS` for verification, DKIM, and MAIL FROM, confirmed 2026-11-29)
 
@@ -494,16 +494,8 @@ For each capture, include a timestamp. In PowerShell run `Get-Date -Format o` be
 17. **Decide how `From` addresses are controlled.** Any sender role can use any address at `aws.arl.psu.edu`. The 2026-11-29 researcher-account test showed `ses:FromAddress` blocks a second address for `SendEmail` (Section 8.1). Since tested (2026-11-29): `SendRawEmail` with a wrong envelope From is denied, and a raw message with a different header From was delivered with the header replaced by the envelope From (raw headers confirmed, SPF, DKIM, and DMARC pass). Still untested: SES v1 `SendRawEmail` with no `FromEmailAddress`, display-name text, and `Reply-To`. Recommended: lock each role to one address. Decide whether `alerts@aws.arl.psu.edu` replaces `aws@arl.psu.edu` as the monitoring sender (this also touches `docs/monitoring-standards.md` and the firewall stack). Leave `Reply-To` blank for alerts and add a line saying the address is unmonitored, because `aws.arl.psu.edu` has no MX and replies bounce.
 18. **Find out which control denied the unapproved role** on 2026-11-29 (identity policy or SCP). Needs a test in an account without the SCP, or CloudTrail detail.
 19. ~~**`stacksets-exec-*` bypass of `ProtectRoles`.**~~ Fixed at Root 2026-11-29. Any account admin could create a role with that name, attach AdministratorAccess, and get around the role protections. Details, tests, and rollback are in `guardrails-stacksets-exec-fix.md`. Not checked: CloudTrail for past use, commercial accounts, other regions.
-20. **Per-message send logging (built and tested in the sandbox 2026-11-29, not rolled out to any real account).** CloudTrail does not record `SendEmail` or `SendRawEmail` (lookup in ARL-ITS-Sandbox found none after several sends; only event history was checked, not trail data-event selectors). Only SES event publishing records each message.
-    - **Why it is built this way.** SES looks for the configuration set in the account that calls `SendEmail`. The set on the `aws.arl.psu.edu` identity in ARL-ITS does not apply to cross-account sends, and naming it from the sandbox failed with "Configuration set <arl-ses-send-log> does not exist". The SES EventBridge destination supports only the default bus of the sending account, so each account forwards to ARL-ITS.
-    - **Flow.** Sending account: `send-email` with `ConfigurationSetName=arl-ses-send-log`, then the set's destination `send-events-to-eventbridge` (send, delivery, bounce, complaint), then the account's default bus, then rule `ARL-SES-Send-Events-Forward` using role `ARL-SES-Events-Forward`. ARL-ITS: bus `arl-ses-send-events`, rule `ARL-SES-Send-Events-To-Firehose` using role `ARL-SES-Events-Bus-Firehose`, then Firehose stream `arl-ses-send-events` (300 s or 5 MB buffer), then bucket `arl-ses-send-events-890884507059-us-gov-west-1` (SSE-S3, 365-day expiry, `Retain` on delete, objects under `events/year=/month=/day=/`).
-    - **Templates.** `aws/govcloud/ses/ses-send-log.yaml` is StackSet `ARL-SES-Send-Log`, deployed to ARL-ITS. `aws/govcloud/ses/ses-send-log-forwarder.yaml` is StackSet `ARL-SES-Send-Log-Forwarder`, deployed once per sending account. It is separate from the sender-role StackSet because that one makes one stack per role, and two roles in one account would collide on the set name. The forwarder works for accounts onboarded with the scripts too.
-    - **Tested 2026-11-29.** A send from `ARL-SES-Sender-LogTest` in ARL-ITS-Sandbox, naming the set, put a Send record and a Delivery record in the ARL-ITS bucket about 5 minutes later (a direct put-record on the stream also took about 5.5 minutes, so that is the Firehose buffer). Each record has the sending account, From address, recipients, subject, message ID, source IP, and `ses:caller-identity` (the role name, not the person). Matching `AssumeRole` event in ARL-ITS-Sandbox CloudTrail, two seconds earlier, named `jh.jbt8@arl.psu.edu` through the SSO AdministratorAccess role, with the same source IP. To tie a message to a person: find the record, then look up `AssumeRole` for that role in that account's CloudTrail near the send time. Credentials can be reused until they expire, so widen the window. CloudTrail event history covers 90 days, and no trail data-event or S3 trail was checked.
-    - **Limit: it cannot be enforced.** A send that omits `ConfigurationSetName` is not logged. The AWS Service Authorization Reference lists no condition key for a configuration set (the page was read only to character 100,000 of 106,195), and IAM cannot require an optional parameter. The `SendEmail` action does have a `configuration-set` resource type, so a policy can limit which sets a sender may name, but that does not force one. Not tested in IAM. The log therefore covers senders who follow the user guide, not an insider avoiding it.
-    - **Limit: the bus accepts events from any account in the organization.** An account with `events:PutEvents` rights could write fake records. Narrowing the bus policy to onboarded accounts means editing it for every account.
-    - **Limit: records have no separator.** EventBridge to Firehose concatenates JSON objects in each S3 file with no newline. A reader must split on `}{"version"` or parse a stream.
-    - **Not verified.** Whether a raw message with an attachment logs differently, and what a `Reject` event looks like (not subscribed). Whether the log content is controlled data (NIST 800-171), the retention Cybersecurity requires, and whether S3 should use a KMS key instead of SSE-S3.
-    - **Leftovers.** The ARL-ITS identity `aws.arl.psu.edu` default set was changed to `arl-ses-send-log`. It only logs sends made from ARL-ITS, and the Firehose destination on that set serves that purpose. The test role `ARL-SES-Sender-LogTest`, the old `my-first-configuration-set`, and the two test objects in the bucket were removed on 2026-11-30. The diagram is `aws/docs/admin-guide/shared-email-sending-send-log.drawio`.
+20. **Per-message send logging: built, tested, and dropped 2026-11-30.** CloudTrail does not record `SendEmail` or `SendRawEmail`, and SES has no way to force every sender through a logging mechanism. A send that omits `ConfigurationSetName` is not logged, and the identity default set does not apply (tests 6 and 9). Nobody will name the set, so the log would be empty. The research, the build, the tests, the diagram, and the two options (senders name the set, or a Lambda wraps all sends) are in `ses-send-log-options.md`.
+21. **Remove the idle send log resources, or leave them.** The docs no longer describe the log, but nothing was torn down: StackSets `ARL-SES-Send-Log` (ARL-ITS) and `ARL-SES-Send-Log-Forwarder` (ARL-ITS-Sandbox), the retained log bucket, and the identity default set `arl-ses-send-log` on `aws.arl.psu.edu`. See the "Deployed state" section of `ses-send-log-options.md`. Deleting the Forwarder instance first and then the ARL-ITS stack avoids dangling rules. The bucket survives the stack delete.
 
 ---
 
@@ -707,6 +699,18 @@ Send log test cleanup, 2026-11-30, run by John and Claude from the admin worksta
 [INFO]  Deleted an SES configuration set in ARL-ITS. ConfigurationSet=my-first-configuration-set (reputation metrics on, no event destinations, unused since the identity default moved to arl-ses-send-log). Time not captured
 [INFO]  Deleted 2 test objects from the log bucket arl-ses-send-events-890884507059-us-gov-west-1 (ARL-ITS). Changes=events/year=2026/month=11/day=29/ (2 objects from tests 6 and 8) -> (none). Time not captured
 ```
+
+Send log default-set re-test and removal from the docs, 2026-11-30, run by John and Claude from the admin workstation. Times are UTC and come from the script output and the send command:
+
+```
+[2026-11-30 13:42:12] [INFO] Created an IAM role. Account=882729674333 Changes=Role: (none) -> ARL-SES-Sender-LogTest
+[2026-11-30 13:42:13] [INFO] Attached an inline policy. Account=882729674333 Role=ARL-SES-Sender-LogTest Changes=Policy: (none) -> send-as-logtest (ses:FromAddress=logtest@aws.arl.psu.edu)
+[2026-11-30 13:49:09] [INFO] Send (test 9): SES accepted a message from ARL-SES-Sender-LogTest in ARL-ITS-Sandbox with the identity ARN and no configuration set. From=logtest@aws.arl.psu.edu To=success@simulator.amazonses.com MessageId=010a01a22cb77b96-22003c95-9502-47b5-8de7-76c902ee3918-000000 Session=logtest-nocfgset
+[2026-11-30 14:01:49] [INFO] Deleted an inline policy. Account=882729674333 Role=ARL-SES-Sender-LogTest Changes=Policy: send-as-logtest -> (none)
+[2026-11-30 14:01:52] [INFO] Deleted an IAM role. Account=882729674333 Changes=Role: ARL-SES-Sender-LogTest -> (none)
+```
+
+Result of test 9: the bucket held no records for that message ID after 10 minutes of polling every 30 seconds. A listing of `events/` afterward showed no objects. The identity default set is not applied to this kind of send. No AWS resource was changed except the role above. The admin guide, user guide, and this document were edited to remove the send log, and the diagram and the research moved to `ses-send-log-options.md`. The StackSets, the bucket, and the identity default set are still deployed (item 21).
 
 Local-only changes on the admin workstation (not AWS). These times are **local (Eastern)**, not UTC, and only the backup time is exact. The others are approximate, so no seconds are shown:
 

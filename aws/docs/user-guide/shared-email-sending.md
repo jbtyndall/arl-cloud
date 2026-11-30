@@ -1,6 +1,6 @@
 # Shared Email Sending: User Guide
 
-Last updated: 2026-11-30
+Last updated: 2026-11-30 (send log removed)
 
 Use this when an application or script in your ARL AWS GovCloud account needs to send email, such as alerts or notifications. You get to send as an address like `alerts@aws.arl.psu.edu` without setting up your own domain, DKIM, or DNS.
 
@@ -48,16 +48,14 @@ Have your application assume the `ARL-SES-Sender-<name>` role, then call SES wit
 AWS CLI example:
 
 ```powershell
-aws sesv2 send-email --region us-gov-west-1 --from-email-address alerts@aws.arl.psu.edu --from-email-address-identity-arn arn:aws-us-gov:ses:us-gov-west-1:890884507059:identity/aws.arl.psu.edu --configuration-set-name arl-ses-send-log --destination ToAddresses=you@arl.psu.edu --content "Simple={Subject={Data=Test},Body={Text={Data=This address is not monitored.}}}"
+aws sesv2 send-email --region us-gov-west-1 --from-email-address alerts@aws.arl.psu.edu --from-email-address-identity-arn arn:aws-us-gov:ses:us-gov-west-1:890884507059:identity/aws.arl.psu.edu --destination ToAddresses=you@arl.psu.edu --content "Simple={Subject={Data=Test},Body={Text={Data=This address is not monitored.}}}"
 ```
 
-Run it with credentials from the sender role. In code, set the same fields: `FromEmailAddress`, `FromEmailAddressIdentityArn`, `ConfigurationSetName`, `Destination`, and `Content`.
+Run it with credentials from the sender role. In code, set the same fields: `FromEmailAddress`, `FromEmailAddressIdentityArn`, `Destination`, and `Content`.
 
-Always set `ConfigurationSetName` to `arl-ses-send-log`. ITS creates that set in your account when it sets up your role.
+## Sends are not logged
 
-## Sends are logged
-
-Every message that names the configuration set is logged. The log records the sending account and role, the From address, the recipients, the subject, the time, and whether the message was delivered, bounced, or drew a complaint. It does not record the message body. ITS uses the log to answer "who sent this?" and to investigate problems. Don't put secrets in the subject line.
+ITS does not keep a record of the messages you send. Keep your own log of what your application sends and to whom. ITS can tell who assumed your sender role, but not which messages went out. Bounces and complaints are not reported to ITS or to you, so watch for failures on your side.
 
 ## If it doesn't work
 
@@ -65,7 +63,6 @@ Every message that names the configuration set is logged. The log records the se
 |---|---|
 | Access denied | The From address must match the one ITS approved, and you must be using the sender role. Check both, then open a ticket |
 | Email address is not verified | Verify the recipient in your account (above) |
-| Configuration set does not exist | Your account does not have the log set yet. Open a ticket and ITS will add it |
 | Message arrives with `[External]` in the subject | Normal |
 | Reply bounces | Normal. Nobody reads the address |
 

@@ -1,6 +1,6 @@
 # Shared Email Sending: Admin Guide
 
-Last updated: 2026-11-30
+Last updated: 2026-11-30 (send log removed)
 
 This guide is for the SysAdmin team and the Cloud Architect. Users read `../user-guide/shared-email-sending.md`. Design decisions and security evidence are in `../../govcloud/docs/centralized-ses-email-sending.md`.
 
@@ -44,7 +44,8 @@ You do not need to write code. You do need to be comfortable signing in to AWS a
 2. The workload calls SES `SendEmail` with the ARL-ITS domain identity as the sender identity.
 3. The identity policy `AllowApprovedSenderRoles` checks the caller. Only roles named `ARL-SES-Sender-*` in our organization are allowed.
 4. SES signs the message with DKIM and delivers it. SPF, DKIM, and DMARC pass.
-5. If the sender named the configuration set `arl-ses-send-log`, SES also publishes Send, Delivery, Bounce, and Complaint events. The sending account forwards them to ARL-ITS, where they land in an S3 bucket about 5 minutes later. See [Find out who sent a message](#find-out-who-sent-a-message).
+
+There is no per-message send log. See [Who sent a message](#who-sent-a-message).
 
 Three things limit what a sender can do:
 
@@ -64,8 +65,6 @@ You do all of the work in the `arlpsu-govcloud` account. You never sign in to th
 2. You deploy the StackSet to the sending account. CloudFormation creates a stack instance there.
 3. The stack instance creates the role `ARL-SES-Sender-<name>`.
 
-Each sending account also gets one stack from a second StackSet, `ARL-SES-Send-Log-Forwarder` (template `aws/govcloud/ses/ses-send-log-forwarder.yaml`). It creates the configuration set `arl-ses-send-log` and forwards its events to ARL-ITS. It is a separate StackSet because the sender StackSet makes one stack per role, and two roles in one account would collide on the set name. The account needs it once, however many senders it has, and it works for roles created with the scripts too.
-
 You will also see a role named `stacksets-exec-<hash>` appear in the sending account. CloudFormation creates it and uses it to build the stack. Leave it alone. It comes back every time you deploy.
 
 Why a StackSet instead of creating the role by hand:
@@ -83,7 +82,7 @@ One StackSet makes one sender: one name and one From address. Another From addre
 - The 12-digit account ID of the sending account.
 - A short name for the role, using letters, numbers, and hyphens (up to 40 characters). The role becomes `ARL-SES-Sender-<name>`.
 - The one From address the role may use, at `aws.arl.psu.edu`, for example `alerts@aws.arl.psu.edu`.
-- A copy of `aws/govcloud/ses/ses-sender-role-stackset.yaml` from this repository on the machine where you run the browser. For the log, also `aws/govcloud/ses/ses-send-log-forwarder.yaml`.
+- A copy of `aws/govcloud/ses/ses-sender-role-stackset.yaml` from this repository on the machine where you run the browser.
 
 Check that the sending account is in the organization and is not suspended. A StackSet can only deploy to active accounts in the organization.
 
@@ -122,27 +121,15 @@ This only saves the template and parameters. Nothing is created in any account y
 
 Check the account ID twice. A wrong ID deploys a role into the wrong account.
 
-### Step 3: Add the send log forwarder
-
-Do this once per sending account. Skip it if the account already has a stack instance in `ARL-SES-Send-Log-Forwarder`. The account then logs sends that name the configuration set `arl-ses-send-log`.
-
-1. If the StackSet `ARL-SES-Send-Log-Forwarder` does not exist, create it the way Step 1 does, with these differences. Upload `ses-send-log-forwarder.yaml`. Name it `ARL-SES-Send-Log-Forwarder`. Leave the `LogEventBusArn` parameter at its default. Check the IAM capabilities box. Choose **Deactivated** for auto-deployment.
-2. Deploy it to the sending account the way Step 2 does: OU `r-tgcj`, account filter **Intersection**, the account ID, Region **US GovCloud (US-West)**.
-3. Wait for **CURRENT** on the **Stack instances** tab.
-
-The ARL-ITS side (StackSet `ARL-SES-Send-Log`) is already deployed and does not change per account.
-
-These console steps are written from the CLI test and have not been walked through, the same caveat as Step 1.
-
-### Step 4: Confirm it worked
+### Step 3: Confirm it worked
 
 1. Open the StackSet and choose the **Stack instances** tab.
 2. Wait for the instance to show **CURRENT**. Refresh the page every so often.
 3. If it shows **FAILED** or **OUTDATED**, open the instance and read the status reason. See Troubleshooting.
 
-When it shows CURRENT, the role `ARL-SES-Sender-<name>` exists in the sending account. Check the forwarder StackSet the same way.
+When it shows CURRENT, the role `ARL-SES-Sender-<name>` exists in the sending account.
 
-### Step 5: Have the requester verify recipients
+### Step 4: Have the requester verify recipients
 
 Every new sending account is in the SES sandbox. It can only send to addresses verified in that account. The requester does this in the sending account:
 
@@ -153,11 +140,11 @@ Every new sending account is in the SES sandbox. It can only send to addresses v
 
 To test without a real mailbox, send to `success@simulator.amazonses.com`.
 
-### Step 6: Hand off to the requester
+### Step 5: Hand off to the requester
 
-Send the requester the user guide (`../user-guide/shared-email-sending.md`) and tell them the role name. The user guide has the send command, which names the configuration set. Tell them sends that skip it are not logged. If you want to test the send yourself, the CLI command is in the Advanced section.
+Send the requester the user guide (`../user-guide/shared-email-sending.md`) and tell them the role name. If you want to test the send yourself, the CLI command is in the Advanced section.
 
-### Step 7: Attach the SCP (optional)
+### Step 6: Attach the SCP (optional)
 
 Attach `ARL-Deny-SES-Send-Except-Approved` only after the sender role exists. If you attach it first, the account's workloads lose SES. Test in a sandbox account before any real one.
 
@@ -165,9 +152,9 @@ Attach `ARL-Deny-SES-Send-Except-Approved` only after the sender role exists. If
 2. Choose **Policies**, then **Service control policies**, then `ARL-Deny-SES-Send-Except-Approved`.
 3. On the **Targets** tab, choose **Attach**, pick the sending account, and attach.
 
-### Step 8: Log the change
+### Step 7: Log the change
 
-Every write above changes AWS. Add an entry to Section 10 of the design doc (`../../govcloud/docs/centralized-ses-email-sending.md`) in the same format as the existing entries. Include the account, both StackSet names, the From address, and the date.
+Every write above changes AWS. Add an entry to Section 10 of the design doc (`../../govcloud/docs/centralized-ses-email-sending.md`) in the same format as the existing entries. Include the account, the StackSet name, the From address, and the date.
 
 ## Operations
 
@@ -194,32 +181,32 @@ CloudFormation updates every instance. Changing `SenderName` renames the role, w
 4. Wait for the instance to disappear from the **Stack instances** tab.
 5. If no accounts remain in the StackSet, choose **Actions**, then **Delete StackSet**.
 6. If the account had the SCP attached and no other sender role remains, detach it (Organizations > the SCP > **Targets**).
-7. If the account has no sender roles left, delete its stack instance from `ARL-SES-Send-Log-Forwarder` the same way (an unused forwarder is harmless, so this is optional).
-8. Log the change (Step 8 above).
+7. Log the change (Step 7 above).
 
 Recipient identities the team verified in its own SES stay. Remove them only if the team asks.
 
-### Find out who sent a message
+### Who sent a message
 
-![Shared Email Sending send log](images/shared-email-sending-send-log.png)
+There is no per-message log. CloudTrail does not record `SendEmail` or `SendRawEmail`, and SES has no way to force every sender through a logging mechanism. What you have is the role name, the From address, and who assumed the role.
 
-The send log records every message that named the configuration set `arl-ses-send-log`. It does not record the person. Use the log for the message, then CloudTrail for the person.
+If you know the sending account and roughly when the message went out:
 
-1. Sign in to `ARL-ITS` (890884507059), Region US-West, and open **S3**. Open the bucket `arl-ses-send-events-890884507059-us-gov-west-1`.
-2. Open `events/`, then the folders for the year, month, and day (UTC). Files appear about 5 minutes after the send. Download the files for that day.
-3. Open them in a text editor and search for the message ID, the recipient, the subject, or the From address. Each file holds many records joined together with no line breaks, so search rather than read.
-4. Note four fields from the Send record: `account`, the role name in `ses:caller-identity`, `time`, and `ses:source-ip`. A Delivery, Bounce, or Complaint record for the same `messageId` says what happened to the message.
-5. Sign in to the account named in `account`, open **CloudTrail**, then **Event history**. Set **Lookup attributes** to **Event name** = `AssumeRole`, and set the time range around the send.
-6. Find the event where the role in **Resources** matches the role name. **User name** or the event's `userIdentity` is the person or the service that assumed it, and the source IP should match the log's.
+1. The From address tells you the role. Each From address belongs to one `ARL-SES-Sender-<name>` role (one StackSet).
+2. Sign in to the sending account, open **CloudTrail**, then **Event history**. Set **Lookup attributes** to **Event name** = `AssumeRole`, and set the time range around the send.
+3. Find the event where the role in **Resources** matches the role name. **User name** or the event's `userIdentity` is the person or the service that assumed it.
 
 Limits:
 
 - The role's credentials last up to the session duration, and an application can reuse them, so the `AssumeRole` can be hours before the send. Widen the time range.
 - If an application assumed the role, the user is a service role, not a person. Ask the owner of the account.
 - Event history goes back 90 days.
-- A send that skipped the configuration set is not in the log at all.
+- This shows who could have sent, not which message they sent. You cannot list what a role sent, and you cannot see recipients or subjects from AWS.
 
-An example record is in the design doc, item 20. The record has no body text, only headers.
+The recipient's mailbox is the other source. Message headers carry the message ID and the sending time. The test headers are in `aws/govcloud/ses/evidence/2026-11-29/test-email-headers.md`.
+
+### A per-message log
+
+We built one and dropped it on 2026-11-30. It logged only senders who named a configuration set, and nothing can force that. Getting a log that covers every message means either requiring every sender to name the set, or routing sends through a Lambda function. The research, the working build, the diagram, and both options are in `../../govcloud/docs/ses-send-log-options.md`. Read it before anyone asks for audit logging of sends.
 
 ### Do not edit the stack in the sending account
 
@@ -235,9 +222,7 @@ CloudFormation lets you start an update on a StackSet-owned stack from inside th
 | Create StackSet says the template is invalid | The `FromAddress` is not at `aws.arl.psu.edu`, or the name has characters other than letters, numbers, and hyphens | Fix the parameter |
 | `AccessDeniedException` naming `identity/<recipient>` in the sending account | Either the role policy `Resource` is limited to the central identity ARN, or the From address does not match `ses:FromAddress`. The error text is the same for both | The template sets `Resource` to `*`. Confirm the From address matches the lock |
 | `AccessDeniedException` from a role not named `ARL-SES-Sender-*` | Working as designed | Use the approved role |
-| `MessageRejected: Email address is not verified` | The account is in the SES sandbox and the recipient is not verified there | Step 5, or request production access |
-| `Configuration set <arl-ses-send-log> does not exist` | The account has no stack instance in `ARL-SES-Send-Log-Forwarder` | Step 3 |
-| A message was sent but is not in the log | The sender did not name the configuration set, the forwarder is not deployed in that account, or less than about 5 minutes have passed | Check each. Sends that skip the set are never logged |
+| `MessageRejected: Email address is not verified` | The account is in the SES sandbox and the recipient is not verified there | Step 4, or request production access |
 | Send fails with no identity found | Cross-account sends need the identity ARN | Pass `arn:aws-us-gov:ses:us-gov-west-1:890884507059:identity/aws.arl.psu.edu` |
 | Cannot edit or delete the role as an SSO admin | `ARL-Guardrails-Global` blocks it, by design | Change the StackSet instead |
 | Recipient sees `[External]` in the subject | Mail flow tag added by ARL mail | Expected |
@@ -257,24 +242,6 @@ aws cloudformation create-stack-instances --stack-set-name ARL-SES-Sender-Alerts
 ```
 
 `r-tgcj` is the organization root. `AccountFilterType=INTERSECTION` limits the deployment to the account you list.
-
-### Add the send log forwarder to an account
-
-```
-aws cloudformation create-stack-set --stack-set-name ARL-SES-Send-Log-Forwarder --template-body file://aws/govcloud/ses/ses-send-log-forwarder.yaml --capabilities CAPABILITY_NAMED_IAM --permission-model SERVICE_MANAGED --auto-deployment Enabled=false --profile arlpsu-govcloud --region us-gov-west-1
-aws cloudformation create-stack-instances --stack-set-name ARL-SES-Send-Log-Forwarder --deployment-targets OrganizationalUnitIds=r-tgcj,Accounts=<ACCOUNT_ID>,AccountFilterType=INTERSECTION --regions us-gov-west-1 --profile arlpsu-govcloud --region us-gov-west-1
-```
-
-Run the first command once. Run the second once per account. Check progress with `list-stack-instances` as below. The ARL-ITS side is `ARL-SES-Send-Log`, deployed from `aws/govcloud/ses/ses-send-log.yaml` to account 890884507059. Update it with `update-stack-set` and the same `--deployment-targets` form, using `Accounts=890884507059`.
-
-### Read the send log
-
-```
-aws s3 ls s3://arl-ses-send-events-890884507059-us-gov-west-1/events/year=2026/month=11/day=29/ --profile arl-its-govcloud --region us-gov-west-1
-aws s3 cp s3://arl-ses-send-events-890884507059-us-gov-west-1/events/year=2026/month=11/day=29/<FILE_NAME> - --profile arl-its-govcloud --region us-gov-west-1
-```
-
-The first lists the files for one UTC day. The second prints one file. Records inside a file are not separated by newlines.
 
 ### Check progress
 
@@ -350,8 +317,6 @@ Preview with `-WhatIf` first. For example:
 ./scripts/aws/Add-SesSenderRole.ps1 -AccountId 882729674333 -SenderName Alerts -FromAddress alerts@aws.arl.psu.edu -WhatIf
 ```
 
-The scripts do not create the log forwarder. An account onboarded this way still needs Step 3 to log its sends, and it works the same for scripted roles.
-
 Remove `-WhatIf` and answer the prompt to run it. A role created this way is not owned by a stack, so Step 1 and Step 2 of the walkthrough would fail on it with "role already exists" until you remove it.
 
 ## What has been tested
@@ -368,8 +333,8 @@ Remove `-WhatIf` and answer the prompt to run it. A role created this way is not
 | Drift detection, per-account parameter overrides, a second account | Not tested |
 | Scripts | Run live in ARL-ITS-Sandbox, including `-DetachScp` (2026-11-29). The SCP was re-attached afterward |
 | Production access (out of the SES sandbox) | Not requested. Every sending account is in the sandbox |
-| Send log (configuration set, EventBridge, Firehose, S3) | Tested 2026-11-29 from ARL-ITS-Sandbox. A send naming the set produced Send and Delivery records in the ARL-ITS bucket about 5 minutes later, and the sandbox `AssumeRole` event in CloudTrail named the person. Not tested: a send without the set (not logged), a bounce or complaint record, an attachment, a second sending account, the Step 3 console steps |
-| Bounce and complaint alarms | Not built |
+| Per-message send log | Built, tested, and dropped 2026-11-30. A send that names a configuration set logs, and a send that does not is not logged (two tests). Nothing can force the set. See `../../govcloud/docs/ses-send-log-options.md` |
+| Bounce and complaint alarms | Not built. They would need a configuration set on every send, the same limit as the log |
 | CloudTrail confirmation of sends | CloudTrail does not log `SendEmail` (event history only) |
 | Attached SCP scope | ARL-ITS-Sandbox only |
 
@@ -381,20 +346,17 @@ The design doc, Section 9, has the full list. The ones that matter to operators:
 
 - Production access per account.
 - Sending an attachment. SES `SendEmail` accepts an attachments list (shown in the CLI help), and the role policy allows it, but no attachment has been sent yet.
-- The send log only records sends that name the configuration set `arl-ses-send-log`. IAM cannot require it, so a sender who leaves it out is not logged. CloudTrail does not log `SendEmail` either (none found after several test sends). CloudTrail does show who assumed a sender role and who changed it.
-- The log bus in ARL-ITS accepts events from any account in the organization, so an account with `events:PutEvents` rights could write fake records. Records are also joined with no line breaks in each S3 file.
-- Whether the log counts as controlled data (it holds recipient addresses and subjects), and the retention Cybersecurity wants, are not confirmed. The bucket expires files after 365 days and uses SSE-S3.
-- No bounce or complaint alarms yet. See design doc item 20.
+- There is no record of individual messages. CloudTrail does not log `SendEmail`, and nothing can force a sender to name a configuration set. CloudTrail does show who assumed a sender role and who changed it. The options for adding a log are in `../../govcloud/docs/ses-send-log-options.md`.
+- No bounce or complaint alarms, for the same reason.
 - The StackSet console steps and drift behavior (above).
 
 Until 2026-11-29, any account administrator could get around the role protection by creating a role named `stacksets-exec-*`. That is fixed at the organization root (`../../govcloud/docs/guardrails-stacksets-exec-fix.md`). If you change `ARL-Guardrails-Global`, rerun the bypass test described there.
 
 ## Editing the diagrams
 
-All three PNGs have the editable diagram embedded. Edit the `.drawio` file next to each, or open the PNG in draw.io, then export again. In PowerShell, from this folder:
+Both PNGs have the editable diagram embedded. Edit the `.drawio` file next to each, or open the PNG in draw.io, then export again. In PowerShell, from this folder:
 
 ```powershell
 & "$env:LOCALAPPDATA\Programs\draw.io\draw.io.exe" -x -f png -s 2 --embed-diagram -o images/shared-email-sending-architecture.png shared-email-sending-architecture.drawio
 & "$env:LOCALAPPDATA\Programs\draw.io\draw.io.exe" -x -f png -s 2 --embed-diagram -o images/shared-email-sending-deployment.png shared-email-sending-deployment.drawio
-& "$env:LOCALAPPDATA\Programs\draw.io\draw.io.exe" -x -f png -s 2 --embed-diagram -o images/shared-email-sending-send-log.png shared-email-sending-send-log.drawio
 ```
