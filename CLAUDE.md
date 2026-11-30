@@ -18,6 +18,12 @@ This file holds rules only. Facts about accounts, profiles, IAM Identity Center,
 - The `aws-mcp` MCP server has failed to connect in past sessions. Fall back to the CLI.
 - Do not change `~/.aws/config` without saying so, and back it up first.
 
+## Cleanup
+
+- Always clean up unused and test resources. When a test ends or a feature is dropped, remove what it created (roles, StackSets, stacks, buckets, configuration changes) in the same session and log the removal. Do not leave idle resources deployed and call it "tracked as an open item".
+- Revert any default or setting you changed for a test to its previous value.
+- If a delete is not safe or not possible (for example a retained bucket), say so and say why.
+
 ## Verification
 
 - Verify AWS managed policy names and contents with `aws iam get-policy` before recommending them. Do not recommend from memory.

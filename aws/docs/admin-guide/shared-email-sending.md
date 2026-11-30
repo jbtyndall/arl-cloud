@@ -333,7 +333,7 @@ Remove `-WhatIf` and answer the prompt to run it. A role created this way is not
 | Drift detection, per-account parameter overrides, a second account | Not tested |
 | Scripts | Run live in ARL-ITS-Sandbox, including `-DetachScp` (2026-11-29). The SCP was re-attached afterward |
 | Production access (out of the SES sandbox) | Not requested. Every sending account is in the sandbox |
-| Per-message send log | Built, tested, and dropped 2026-11-30. A send that names a configuration set logs, and a send that does not is not logged (two tests). Nothing can force the set. See `../../govcloud/docs/ses-send-log-options.md` |
+| Per-message send log | Built, tested, dropped, and removed from AWS 2026-11-30. A send that names a configuration set logs, and a send that does not is not logged (two tests). Nothing can force the set. See `../../govcloud/docs/ses-send-log-options.md` |
 | Bounce and complaint alarms | Not built. They would need a configuration set on every send, the same limit as the log |
 | CloudTrail confirmation of sends | CloudTrail does not log `SendEmail` (event history only) |
 | Attached SCP scope | ARL-ITS-Sandbox only |

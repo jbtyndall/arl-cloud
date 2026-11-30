@@ -187,7 +187,7 @@ Captured 2026-11-22 around 22:51 UTC (`arl-its-govcloud`) and 2026-11-23 around 
 | Identity sending policy | None at first (`Policies: {}`). **Applied 2026-11-23 15:23 UTC**, see Section 10 |
 | SES account | Sandbox (production access not enabled). Quota 200 per 24 hours, 1 per second |
 | Other identities | `aws@arl.psu.edu` and `jbt8@arl.psu.edu` (verified, likely test leftovers) |
-| Configuration set | `arl-ses-send-log` (Firehose destination, from `ses-send-log.yaml`). Idle: the send log was dropped 2026-11-30 (items 20 and 21). The console-default `my-first-configuration-set` was deleted 2026-11-30 |
+| Configuration set | None. The send log's `arl-ses-send-log` and the console-default `my-first-configuration-set` were both removed 2026-11-30 (items 20 and 21). The identity has no default set |
 | Inbound receiving | `DescribeActiveReceiptRuleSet` returned `InvalidAction` in `us-gov-west-1` |
 | CloudTrail | `arl-compliance-BaselineCloudTrail`: multi-region, logging, log file validation on, management events (read and write) on, delivering to central log archive bucket, no delivery errors |
 
@@ -480,7 +480,7 @@ For each capture, include a timestamp. In PowerShell run `Get-Date -Format o` be
 3. **Confirm sender needs.** Ask the researchers what they send and how, to see whether cross-account sending works for them (Section 2.4).
 4. **Production access** request for SES. The 2026-11-29 test showed the sandbox recipient check runs in the sending account (Section 8.1), so every sending account needs production access or verified recipients. Work out how that is requested and approved for GovCloud, and whether it can be done per account at scale.
 5. **Test identities** `aws@arl.psu.edu` and `jbt8@arl.psu.edu`: decide whether to delete.
-6. ~~**Config set name** `my-first-configuration-set`~~ Done 2026-11-30. Replaced by `arl-ses-send-log`, and the old set was deleted.
+6. ~~**Config set name** `my-first-configuration-set`~~ Done 2026-11-30. The old set was deleted. The replacement `arl-ses-send-log` was later dropped with the send log (item 20).
 7. **Management account exclusion:** SCPs do not cover it, so confirm nobody sends from there.
 8. **Org trail:** confirm central CloudTrail coverage for all member accounts.
 9. **Verify two SES documentation claims** (CloudTrail and `SendEmail`, GovCloud inbound limits) before telling Cybersecurity.
@@ -495,7 +495,7 @@ For each capture, include a timestamp. In PowerShell run `Get-Date -Format o` be
 18. **Find out which control denied the unapproved role** on 2026-11-29 (identity policy or SCP). Needs a test in an account without the SCP, or CloudTrail detail.
 19. ~~**`stacksets-exec-*` bypass of `ProtectRoles`.**~~ Fixed at Root 2026-11-29. Any account admin could create a role with that name, attach AdministratorAccess, and get around the role protections. Details, tests, and rollback are in `guardrails-stacksets-exec-fix.md`. Not checked: CloudTrail for past use, commercial accounts, other regions.
 20. **Per-message send logging: built, tested, and dropped 2026-11-30.** CloudTrail does not record `SendEmail` or `SendRawEmail`, and SES has no way to force every sender through a logging mechanism. A send that omits `ConfigurationSetName` is not logged, and the identity default set does not apply (tests 6 and 9). Nobody will name the set, so the log would be empty. The research, the build, the tests, the diagram, and the two options (senders name the set, or a Lambda wraps all sends) are in `ses-send-log-options.md`.
-21. **Remove the idle send log resources, or leave them.** The docs no longer describe the log, but nothing was torn down: StackSets `ARL-SES-Send-Log` (ARL-ITS) and `ARL-SES-Send-Log-Forwarder` (ARL-ITS-Sandbox), the retained log bucket, and the identity default set `arl-ses-send-log` on `aws.arl.psu.edu`. See the "Deployed state" section of `ses-send-log-options.md`. Deleting the Forwarder instance first and then the ARL-ITS stack avoids dangling rules. The bucket survives the stack delete.
+21. ~~**Remove the idle send log resources.**~~ Done 2026-11-30. Both StackSets, the log bucket, and the identity default set are removed (Section 10). Nothing from the send log is deployed. The templates stay in `aws/govcloud/ses/`.
 
 ---
 
@@ -710,7 +710,20 @@ Send log default-set re-test and removal from the docs, 2026-11-30, run by John 
 [2026-11-30 14:01:52] [INFO] Deleted an IAM role. Account=882729674333 Changes=Role: ARL-SES-Sender-LogTest -> (none)
 ```
 
-Result of test 9: the bucket held no records for that message ID after 10 minutes of polling every 30 seconds. A listing of `events/` afterward showed no objects. The identity default set is not applied to this kind of send. No AWS resource was changed except the role above. The admin guide, user guide, and this document were edited to remove the send log, and the diagram and the research moved to `ses-send-log-options.md`. The StackSets, the bucket, and the identity default set are still deployed (item 21).
+Result of test 9: the bucket held no records for that message ID after 10 minutes of polling every 30 seconds. A listing of `events/` afterward showed no objects. The identity default set is not applied to this kind of send. No AWS resource was changed except the role above. The admin guide, user guide, and this document were edited to remove the send log, and the diagram and the research moved to `ses-send-log-options.md`. The cleanup entries follow.
+
+Send log removal, 2026-11-30, run by John and Claude from the admin workstation. Operation IDs are from CloudFormation. Times were not captured:
+
+```
+[INFO]  Updated an SES email identity in ARL-ITS. Identity=aws.arl.psu.edu Changes=Default configuration set: arl-ses-send-log -> (none)
+[INFO]  Deleted a stack instance. StackSet=ARL-SES-Send-Log-Forwarder Target=ARL-ITS-Sandbox (882729674333) Changes=Instance: CURRENT -> (none). Removed configuration set arl-ses-send-log, role ARL-SES-Events-Forward, rule ARL-SES-Send-Events-Forward. Operation 8b46a943-8253-42d3-b099-ec9e5d8cb3b1 SUCCEEDED
+[INFO]  Deleted a StackSet. StackSet=ARL-SES-Send-Log-Forwarder Account=117021256943 Changes=StackSet: ARL-SES-Send-Log-Forwarder -> (none)
+[INFO]  Deleted a stack instance. StackSet=ARL-SES-Send-Log Target=ARL-ITS (890884507059) Changes=Instance: CURRENT -> (none). Removed Firehose stream arl-ses-send-events, event bus arl-ses-send-events, roles ARL-SES-Events-S3, ARL-SES-Events-Firehose and ARL-SES-Events-Bus-Firehose, rule ARL-SES-Send-Events-To-Firehose, log group /arl/ses-send-events-firehose, configuration set arl-ses-send-log. Operation 8ba4e394-0bbe-4a16-bb9c-e751f6d27314 SUCCEEDED
+[INFO]  Deleted a StackSet. StackSet=ARL-SES-Send-Log Account=117021256943 Changes=StackSet: ARL-SES-Send-Log -> (none)
+[INFO]  Deleted an S3 bucket in ARL-ITS. Bucket=arl-ses-send-events-890884507059-us-gov-west-1 Changes=Bucket: (empty, no objects or versions) -> (none). Retained by the stack, so deleted by hand. Confirmed 404 afterward
+```
+
+Checked afterward in both accounts: no `ARL-SES-Events*` roles, no Firehose streams, no custom event bus, no `/arl/ses*` log group, no SES configuration sets in the sandbox, and no SES stacks. ARL-ITS shows only the `default` event bus. ARL-ITS configuration sets were not listed after the change, so that is checked only through the identity reading `null`.
 
 Local-only changes on the admin workstation (not AWS). These times are **local (Eastern)**, not UTC, and only the backup time is exact. The others are approximate, so no seconds are shown:
 

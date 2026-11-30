@@ -4,7 +4,7 @@ Last updated: 2026-11-30
 
 | | |
 |---|---|
-| **Status** | Dropped from Shared Email Sending on 2026-11-30. Built and tested in `ARL-ITS-Sandbox`. Not in use by any team |
+| **Status** | Dropped from Shared Email Sending on 2026-11-30. Built and tested in `ARL-ITS-Sandbox`, then removed from AWS the same day. Not in use by any team |
 | **Why dropped** | It logs only the senders who name the configuration set, and nobody will. AWS gives us no way to force it |
 | **Parent design** | `centralized-ses-email-sending.md` (item 20 points here) |
 | **Diagram** | `images/shared-email-sending-send-log.png`, editable source `shared-email-sending-send-log.drawio` |
@@ -96,19 +96,14 @@ Sender roles lose `ses:SendEmail` and `ses:SendRawEmail`. They get permission to
 3. For Option B, design the function (see the points above), then remove `ses:Send*` from `ses-sender-role-stackset.yaml`.
 4. Record every change in Section 10 of the design doc.
 
-## Deployed state when it was dropped
+## Cleanup when it was dropped
 
-The docs were changed on 2026-11-30. **Nothing was torn down.** The resources are still deployed and idle. Open item 21 in the design doc tracks removing them.
+Everything was removed on 2026-11-30, and the removal was checked afterward. Nothing from the log is deployed.
 
-Checked directly on 2026-11-30:
+- The identity default configuration set on `aws.arl.psu.edu` was cleared. It now reads `null`, and the identity is still verified.
+- StackSet `ARL-SES-Send-Log-Forwarder`: instance deleted from ARL-ITS-Sandbox (882729674333), then the StackSet.
+- StackSet `ARL-SES-Send-Log`: instance deleted from ARL-ITS (890884507059), then the StackSet.
+- The log bucket `arl-ses-send-events-890884507059-us-gov-west-1` was retained by the stack. It held no objects or versions, so it was deleted.
+- Checked afterward: no `ARL-SES-Events*` roles, no Firehose streams, no custom event bus, no `/arl/ses*` log group, no `arl-ses-send-log` configuration set, and no SES stacks in either account.
 
-- `aws.arl.psu.edu` in ARL-ITS has `arl-ses-send-log` as its default configuration set.
-- ARL-ITS-Sandbox (882729674333) has the stack `StackSet-ARL-SES-Send-Log-Forwarder-ac1bf55f-4bb2-414c-9545-9f6ef3ede75c`, the set `arl-ses-send-log`, and the role `ARL-SES-Events-Forward`.
-- The log bucket `arl-ses-send-events-890884507059-us-gov-west-1` is listable and holds no objects under `events/`.
-
-Not checked this session, from the earlier build record:
-
-- StackSet `ARL-SES-Send-Log` in `arlpsu-govcloud` with one instance in ARL-ITS (890884507059).
-- StackSet `ARL-SES-Send-Log-Forwarder` in `arlpsu-govcloud` with one instance in ARL-ITS-Sandbox.
-
-The log bucket has `DeletionPolicy: Retain`, so deleting the stack leaves the bucket behind.
+The templates `ses-send-log.yaml` and `ses-send-log-forwarder.yaml` stay in the repository so the build can be redeployed.
