@@ -1,0 +1,79 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Shared Email Sending per-message log, sending-account side. SES resolves configuration sets in the account that
+  calls SendEmail, so every sending account needs its own set. This creates the set and forwards its events through
+  the default EventBridge bus to the log bus in ARL-ITS. Deploy once per sending account as a service-managed StackSet
+  from arlpsu-govcloud (the ARL-* role name is protected by ARL-Guardrails-Global).
+  See aws/docs/admin-guide/shared-email-sending.md.
+
+Parameters:
+  LogEventBusArn:
+    Type: String
+    Default: arn:aws-us-gov:events:us-gov-west-1:890884507059:event-bus/arl-ses-send-events
+    AllowedPattern: "^arn:aws-us-gov:events:[a-z0-9-]+:[0-9]{12}:event-bus/[A-Za-z0-9._-]+$"
+    Description: ARN of the log event bus in ARL-ITS.
+
+Resources:
+  ConfigurationSet:
+    Type: AWS::SES::ConfigurationSet
+    Properties:
+      Name: arl-ses-send-log
+
+  EventDestination:
+    Type: AWS::SES::ConfigurationSetEventDestination
+    Properties:
+      ConfigurationSetName: !Ref ConfigurationSet
+      EventDestination:
+        Name: send-events-to-eventbridge
+        Enabled: true
+        MatchingEventTypes:
+          - send
+          - delivery
+          - bounce
+          - complaint
+        EventBridgeDestination:
+          EventBusArn: !Sub "arn:${AWS::Partition}:events:${AWS::Region}:${AWS::AccountId}:event-bus/default"
+
+  ForwardRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: ARL-SES-Events-Forward
+      Description: Shared Email Sending log. Lets EventBridge forward SES events to the log bus in ARL-ITS.
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: events.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: put-events-on-log-bus
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: events:PutEvents
+                Resource: !Ref LogEventBusArn
+
+  ForwardRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: ARL-SES-Send-Events-Forward
+      Description: Shared Email Sending log. Forwards SES events to the log bus in ARL-ITS.
+      EventBusName: default
+      State: ENABLED
+      EventPattern:
+        source:
+          - aws.ses
+      Targets:
+        - Id: arl-its-log-bus
+          Arn: !Ref LogEventBusArn
+          RoleArn: !GetAtt ForwardRole.Arn
+
+Outputs:
+  ConfigurationSetName:
+    Description: Configuration set senders must name on every send (ConfigurationSetName).
+    Value: !Ref ConfigurationSet

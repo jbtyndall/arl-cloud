@@ -1,0 +1,242 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Shared Email Sending per-message log. Creates an SES configuration set that publishes SEND, DELIVERY, BOUNCE,
+  and COMPLAINT events through Kinesis Data Firehose to an S3 bucket. Deploy to ARL-ITS as a StackSet instance
+  (the ARL-* role names are protected by ARL-Guardrails-Global, so a plain stack cannot attach their policies).
+  See aws/docs/admin-guide/shared-email-sending.md.
+
+Parameters:
+  RetentionDays:
+    Type: Number
+    Default: 365
+    MinValue: 30
+    Description: Days to keep log files in S3 before they expire.
+
+  OrganizationId:
+    Type: String
+    Default: o-uwpj5760j5
+    AllowedPattern: "^o-[a-z0-9]{10,32}$"
+    Description: AWS Organization ID. Any account in it may put events on the log bus.
+
+Resources:
+  LogBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub "arl-ses-send-events-${AWS::AccountId}-${AWS::Region}"
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-send-events
+            Status: Enabled
+            ExpirationInDays: !Ref RetentionDays
+
+  LogBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref LogBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyNonTls
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt LogBucket.Arn
+              - !Sub "${LogBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+
+  FirehoseErrorLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /arl/ses-send-events-firehose
+      RetentionInDays: 90
+
+  FirehoseErrorLogStream:
+    Type: AWS::Logs::LogStream
+    Properties:
+      LogGroupName: !Ref FirehoseErrorLogGroup
+      LogStreamName: S3Delivery
+
+  FirehoseToS3Role:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: ARL-SES-Events-S3
+      Description: Shared Email Sending log. Lets Firehose write SES events to the log bucket.
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: firehose.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                sts:ExternalId: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: write-log-bucket
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:AbortMultipartUpload
+                  - s3:GetBucketLocation
+                  - s3:ListBucket
+                  - s3:ListBucketMultipartUploads
+                  - s3:PutObject
+                Resource:
+                  - !GetAtt LogBucket.Arn
+                  - !Sub "${LogBucket.Arn}/*"
+              - Effect: Allow
+                Action: logs:PutLogEvents
+                Resource: !GetAtt FirehoseErrorLogGroup.Arn
+
+  DeliveryStream:
+    Type: AWS::KinesisFirehose::DeliveryStream
+    Properties:
+      DeliveryStreamName: arl-ses-send-events
+      DeliveryStreamType: DirectPut
+      ExtendedS3DestinationConfiguration:
+        BucketARN: !GetAtt LogBucket.Arn
+        RoleARN: !GetAtt FirehoseToS3Role.Arn
+        Prefix: "events/year=!{timestamp:yyyy}/month=!{timestamp:MM}/day=!{timestamp:dd}/"
+        ErrorOutputPrefix: "errors/!{firehose:error-output-type}/year=!{timestamp:yyyy}/month=!{timestamp:MM}/day=!{timestamp:dd}/"
+        CompressionFormat: UNCOMPRESSED
+        BufferingHints:
+          IntervalInSeconds: 300
+          SizeInMBs: 5
+        CloudWatchLoggingOptions:
+          Enabled: true
+          LogGroupName: !Ref FirehoseErrorLogGroup
+          LogStreamName: !Ref FirehoseErrorLogStream
+
+  SesToFirehoseRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: ARL-SES-Events-Firehose
+      Description: Shared Email Sending log. Lets SES put send events on the Firehose stream.
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ses.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                AWS:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: put-send-events
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - firehose:PutRecord
+                  - firehose:PutRecordBatch
+                Resource: !GetAtt DeliveryStream.Arn
+
+  EventBus:
+    Type: AWS::Events::EventBus
+    Properties:
+      Name: arl-ses-send-events
+
+  EventBusPolicy:
+    Type: AWS::Events::EventBusPolicy
+    Properties:
+      EventBusName: !Ref EventBus
+      StatementId: AllowOrganizationPutEvents
+      Statement:
+        Effect: Allow
+        Principal: "*"
+        Action: events:PutEvents
+        Resource: !GetAtt EventBus.Arn
+        Condition:
+          StringEquals:
+            aws:PrincipalOrgID: !Ref OrganizationId
+
+  BusToFirehoseRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: ARL-SES-Events-Bus-Firehose
+      Description: Shared Email Sending log. Lets EventBridge put forwarded send events on the Firehose stream.
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: events.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: put-send-events
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - firehose:PutRecord
+                  - firehose:PutRecordBatch
+                Resource: !GetAtt DeliveryStream.Arn
+
+  BusToFirehoseRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: ARL-SES-Send-Events-To-Firehose
+      Description: Shared Email Sending log. Sends every SES event on the bus to the Firehose stream.
+      EventBusName: !Ref EventBus
+      State: ENABLED
+      EventPattern:
+        source:
+          - aws.ses
+      Targets:
+        - Id: send-events-firehose
+          Arn: !GetAtt DeliveryStream.Arn
+          RoleArn: !GetAtt BusToFirehoseRole.Arn
+
+  ConfigurationSet:
+    Type: AWS::SES::ConfigurationSet
+    Properties:
+      Name: arl-ses-send-log
+
+  EventDestination:
+    Type: AWS::SES::ConfigurationSetEventDestination
+    Properties:
+      ConfigurationSetName: !Ref ConfigurationSet
+      EventDestination:
+        Name: send-events-to-firehose
+        Enabled: true
+        MatchingEventTypes:
+          - send
+          - delivery
+          - bounce
+          - complaint
+        KinesisFirehoseDestination:
+          DeliveryStreamARN: !GetAtt DeliveryStream.Arn
+          IAMRoleARN: !GetAtt SesToFirehoseRole.Arn
+
+Outputs:
+  ConfigurationSetName:
+    Description: Point the aws.arl.psu.edu identity at this set (put-email-identity-configuration-set-attributes).
+    Value: !Ref ConfigurationSet
+  EventBusArn:
+    Description: Bus that sending accounts forward their SES events to.
+    Value: !GetAtt EventBus.Arn
+  LogBucketName:
+    Description: Bucket that holds the send events. Look under events/.
+    Value: !Ref LogBucket
