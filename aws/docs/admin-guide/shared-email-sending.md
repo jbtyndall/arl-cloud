@@ -201,6 +201,8 @@ Recipient identities the team verified in its own SES stay. Remove them only if 
 
 ### Find out who sent a message
 
+![Shared Email Sending send log](images/shared-email-sending-send-log.png)
+
 The send log records every message that named the configuration set `arl-ses-send-log`. It does not record the person. Use the log for the message, then CloudTrail for the person.
 
 1. Sign in to `ARL-ITS` (890884507059), Region US-West, and open **S3**. Open the bucket `arl-ses-send-events-890884507059-us-gov-west-1`.
@@ -389,9 +391,10 @@ Until 2026-11-29, any account administrator could get around the role protection
 
 ## Editing the diagrams
 
-Both PNGs have the editable diagram embedded. Edit the `.drawio` file next to each, or open the PNG in draw.io, then export again. In PowerShell, from this folder:
+All three PNGs have the editable diagram embedded. Edit the `.drawio` file next to each, or open the PNG in draw.io, then export again. In PowerShell, from this folder:
 
 ```powershell
 & "$env:LOCALAPPDATA\Programs\draw.io\draw.io.exe" -x -f png -s 2 --embed-diagram -o images/shared-email-sending-architecture.png shared-email-sending-architecture.drawio
 & "$env:LOCALAPPDATA\Programs\draw.io\draw.io.exe" -x -f png -s 2 --embed-diagram -o images/shared-email-sending-deployment.png shared-email-sending-deployment.drawio
+& "$env:LOCALAPPDATA\Programs\draw.io\draw.io.exe" -x -f png -s 2 --embed-diagram -o images/shared-email-sending-send-log.png shared-email-sending-send-log.drawio
 ```

@@ -132,7 +132,7 @@ aws sesv2 list-email-identities --profile arl-its-govcloud --region us-gov-west-
 aws sesv2 get-email-identity --email-identity aws.arl.psu.edu --profile arl-its-govcloud --region us-gov-west-1
 aws sesv2 get-account --profile arl-its-govcloud --region us-gov-west-1
 aws sesv2 list-configuration-sets --profile arl-its-govcloud --region us-gov-west-1
-aws sesv2 get-configuration-set-event-destinations --configuration-set-name my-first-configuration-set --profile arl-its-govcloud --region us-gov-west-1
+aws sesv2 get-configuration-set-event-destinations --configuration-set-name arl-ses-send-log --profile arl-its-govcloud --region us-gov-west-1
 ```
 
 Inbound check (expected to fail in GovCloud):
@@ -187,7 +187,7 @@ Captured 2026-11-22 around 22:51 UTC (`arl-its-govcloud`) and 2026-11-23 around 
 | Identity sending policy | None at first (`Policies: {}`). **Applied 2026-11-23 15:23 UTC**, see Section 10 |
 | SES account | Sandbox (production access not enabled). Quota 200 per 24 hours, 1 per second |
 | Other identities | `aws@arl.psu.edu` and `jbt8@arl.psu.edu` (verified, likely test leftovers) |
-| Configuration set | `my-first-configuration-set`, reputation metrics on, no event destinations found |
+| Configuration set | `arl-ses-send-log` (Firehose destination, from `ses-send-log.yaml`). The console-default `my-first-configuration-set` was deleted 2026-11-30 |
 | Inbound receiving | `DescribeActiveReceiptRuleSet` returned `InvalidAction` in `us-gov-west-1` |
 | CloudTrail | `arl-compliance-BaselineCloudTrail`: multi-region, logging, log file validation on, management events (read and write) on, delivering to central log archive bucket, no delivery errors |
 
@@ -480,7 +480,7 @@ For each capture, include a timestamp. In PowerShell run `Get-Date -Format o` be
 3. **Confirm sender needs.** Ask the researchers what they send and how, to see whether cross-account sending works for them (Section 2.4).
 4. **Production access** request for SES. The 2026-11-29 test showed the sandbox recipient check runs in the sending account (Section 8.1), so every sending account needs production access or verified recipients. Work out how that is requested and approved for GovCloud, and whether it can be done per account at scale.
 5. **Test identities** `aws@arl.psu.edu` and `jbt8@arl.psu.edu`: decide whether to delete.
-6. **Config set name** `my-first-configuration-set` is a console default. Replace it with a meaningful name.
+6. ~~**Config set name** `my-first-configuration-set`~~ Done 2026-11-30. Replaced by `arl-ses-send-log`, and the old set was deleted.
 7. **Management account exclusion:** SCPs do not cover it, so confirm nobody sends from there.
 8. **Org trail:** confirm central CloudTrail coverage for all member accounts.
 9. **Verify two SES documentation claims** (CloudTrail and `SendEmail`, GovCloud inbound limits) before telling Cybersecurity.
@@ -503,7 +503,7 @@ For each capture, include a timestamp. In PowerShell run `Get-Date -Format o` be
     - **Limit: the bus accepts events from any account in the organization.** An account with `events:PutEvents` rights could write fake records. Narrowing the bus policy to onboarded accounts means editing it for every account.
     - **Limit: records have no separator.** EventBridge to Firehose concatenates JSON objects in each S3 file with no newline. A reader must split on `}{"version"` or parse a stream.
     - **Not verified.** Whether a raw message with an attachment logs differently, and what a `Reject` event looks like (not subscribed). Whether the log content is controlled data (NIST 800-171), the retention Cybersecurity requires, and whether S3 should use a KMS key instead of SSE-S3.
-    - **Leftovers.** The ARL-ITS identity `aws.arl.psu.edu` default set was changed to `arl-ses-send-log`. It only logs sends made from ARL-ITS, and the Firehose destination on that set serves that purpose. The test role `ARL-SES-Sender-LogTest`, one test object in the bucket, and the console-default `my-first-configuration-set` (item 6) are still there. No architecture diagram yet.
+    - **Leftovers.** The ARL-ITS identity `aws.arl.psu.edu` default set was changed to `arl-ses-send-log`. It only logs sends made from ARL-ITS, and the Firehose destination on that set serves that purpose. The test role `ARL-SES-Sender-LogTest`, the old `my-first-configuration-set`, and the two test objects in the bucket were removed on 2026-11-30. The diagram is `aws/docs/admin-guide/shared-email-sending-send-log.drawio`.
 
 ---
 
@@ -698,6 +698,15 @@ Send log build and test, 2026-11-29 (about 21:30 to 23:45 UTC), run as the SSO a
 ```
 
 Result of test 8: Send and Delivery records for that message ID reached the ARL-ITS bucket (object `events/year=2026/month=11/day=29/arl-ses-send-events-1-2026-11-29-23-40-00-86631cc7-d8f8-4e01-afc3-b0ba63d9833e`). The first StackSet creation (`ARL-SES-Send-Log`) and the identity change are listed from the session record. Times were not captured, and the failed, no-change sends are not timed.
+
+Send log test cleanup, 2026-11-30, run by John and Claude from the admin workstation:
+
+```
+[2026-11-30 12:14:11] [INFO]  Deleted an inline policy. Account=882729674333 Role=ARL-SES-Sender-LogTest Changes=Policy: send-as-logtest -> (none)
+[2026-11-30 12:14:14] [INFO]  Deleted an IAM role. Account=882729674333 Changes=Role: ARL-SES-Sender-LogTest -> (none)
+[INFO]  Deleted an SES configuration set in ARL-ITS. ConfigurationSet=my-first-configuration-set (reputation metrics on, no event destinations, unused since the identity default moved to arl-ses-send-log). Time not captured
+[INFO]  Deleted 2 test objects from the log bucket arl-ses-send-events-890884507059-us-gov-west-1 (ARL-ITS). Changes=events/year=2026/month=11/day=29/ (2 objects from tests 6 and 8) -> (none). Time not captured
+```
 
 Local-only changes on the admin workstation (not AWS). These times are **local (Eastern)**, not UTC, and only the backup time is exact. The others are approximate, so no seconds are shown:
 
