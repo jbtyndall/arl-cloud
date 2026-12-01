@@ -1,8 +1,15 @@
 # Azure
 
-Last updated: 2026-11-29
+Last updated: 2026-12-01
 
-Not started. This folder is a placeholder so Azure docs have a home when the work begins.
+Planning. arl-hub-sub already holds experimental networking (VNets, a VPN gateway with no tunnel). See `docs/networking/azure-ip-allocations.md`. The network design is drafted. Hub topology and firewall are undecided.
+
+| Doc | Purpose |
+|---|---|
+| `docs/tenant-and-subscriptions.md` | Tenant, subscriptions, EA billing, and admin access |
+| `docs/networking/azure-networking-design.md` | Network design, mirrors the AWS design |
+| `docs/networking/azure-ip-allocations.md` | Planned VNet and subnet allocations in 10.252.0.0/16 |
+| `docs/admin-guide/azure-network-implementation.md` | Step tracker for building it, including the NETM ticket draft |
 
 ## To document first
 
