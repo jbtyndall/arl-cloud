@@ -57,11 +57,15 @@ Set on each subscription: `Owner`, `Billing Code`, and `Application` (for exampl
 
 ## Groups
 
-`AZ-` group names and the first groups to create are in the cloud-wide doc. Planned first groups, created after the management groups exist:
+`AZ-` name format is in the cloud-wide doc. The groups, roles, and assignments are in `rbac-and-access.md`. Created 2026-12-01:
 
-| Group | Role | Scope |
-|---|---|---|
-| `AZ-MG-ARLPSU-OWNER` | Owner | `mg-arlpsu` |
-| `AZ-MG-ARLPSU-READER` | Reader | `mg-arlpsu` |
+| Group | Object ID | Role | Scope | Members |
+|---|---|---|---|---|
+| `AZ-ARLPSU-Owner` | 54514932-7a0c-4d37-9abc-57b7e40321ce | Owner | `mg-arlpsu` | ss.jbt8. Role-assignable, which can only be set at creation |
+| `AZ-ARLPSU-Reader` | 1dd35686-ad5b-4929-9231-cf71e348e867 | Reader | `mg-arlpsu` | Empty. Not role-assignable. No role assigned yet |
 
-Owner is eligible through PIM, not standing, the same model as Global Administrator. **Verify** that the tenant license supports PIM for groups. If it does not, assign the roles to the group as eligible assignments on the management group.
+- RBAC inherits down and only adds. Owner at `mg-arlpsu` is Owner on all three platform subscriptions, so there is no Owner group at `mg-platform` and no per-subscription Owner groups below `mg-arlpsu`.
+- Tamper protection for the logs comes from locked storage immutability, not RBAC. Not designed yet.
+- Owner is eligible through PIM for Azure resources. ss.jbt8 holds `AAD_PREMIUM_P2` (checked 2026-12-01). Every user who activates a role needs P2. **Verify** each person before adding them.
+- Without P2, the fallback has no just-in-time access: a standing assignment on a small role-assignable group, Activity Log alerts on role and membership changes, and periodic manual review. Eligible assignments are PIM too, so they are not a fallback.
+- Deferred until someone needs them: NETM (no Azure rights needed per John), log readers, Splunk and Cortex (direct assignments), `arlpsu-shared`.

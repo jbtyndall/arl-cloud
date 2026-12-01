@@ -19,7 +19,8 @@ Kion creates and manages Azure subscriptions for projects, the way it manages AW
 | Azure EA | Penn State University, billing account 5373722, EaIndirect, ends 2027-12-31 |
 | Enrollment accounts | Rocco.Cuffari (380748, Planet, to be retired), ss.mfw113 (388908), ss.jbt8 (414493) |
 | Existing Kion apps in Entra | "Kion" and "Kion SCIM" (SSO and provisioning, no secrets). Neither is for billing. Do not reuse them |
-| Removed | "Kion App Registration" (app ID 2df8d27e-4cb2-43ed-9a1e-39e90d5ab4e1, created 2025-01-09). Likely an earlier failed attempt at this setup. It had no service principal, no role assignments, and a secret that expired 2025-07-08. Deleted 2026-12-01. Entra keeps it restorable for 30 days |
+| Removed | "Kion App Registration" (app ID 2df8d27e-4cb2-43ed-9a1e-39e90d5ab4e1, created 2025-01-09). Likely an earlier failed attempt at this setup. When deleted it had no service principal in the directory and a secret that expired 2025-07-08. Deleted 2026-12-01. Entra keeps it restorable for 30 days |
+| Removed | Owner at the Tenant Root Group for service principal e2c51ca6-8efe-46e2-82e8-897e05746e45, created 2025-01-09. The principal no longer existed. Probably left by the app above, not confirmed. Deleted 2026-12-01. An earlier version of this doc said that app had no role assignments, which was wrong. The check used the app ID, and the assignment was keyed by the service principal ID |
 
 ## Recommended billing source values
 
@@ -78,7 +79,11 @@ The Add Billing Source form asks for a file type, FOCUS, Azure Billing Export, o
 
 ## Azure RBAC for Kion
 
-Kion also needs Azure RBAC to manage subscriptions it creates, for example Owner or Contributor at the management group they land in. The article does not cover this. **Verify** with Kion's Azure documentation before granting anything.
+Kion also needs Azure RBAC to manage subscriptions it creates. Kion's documentation says its service needs the Owner role on the management group it manages. For ARL that is `mg-projects`, not `mg-arlpsu`, so Kion has no rights on the platform subscriptions.
+
+- Assign the Kion service principal (2d4d7561-0c4d-4d51-a1d0-1508141b92b4) Owner on `mg-projects`, directly and not through a group. Not done yet. Do it before the first Kion subscription.
+- Whether Kion creates Entra groups or assigns roles to users is not documented. Test it with a cloud access role on `arl-its-testproject`. Group naming is in `../../docs/tagging-and-naming.md`.
+- Other RBAC is in `../../azure/docs/rbac-and-access.md`.
 
 ## Order of operations
 

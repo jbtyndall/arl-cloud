@@ -45,7 +45,9 @@ Tenant Root Group
     └── mg-decommissioned   arl-hub-sub
 ```
 
-Writing the tenant-wide default management group setting returned AuthorizationFailed for ss.jbt8. It needs Global Administrator with the tenant-root elevation.
+Writing the tenant-wide default management group setting returned AuthorizationFailed for ss.jbt8, who holds User Access Administrator at `/`. The cause is not confirmed. See `rbac-and-access.md` for the options to try.
+
+Access to the management groups is in `rbac-and-access.md`. Two users hold User Access Administrator at `/` on purpose during the build-out, and that doc says when to remove it.
 
 ## Billing (Enterprise Agreement)
 
@@ -77,7 +79,7 @@ Panorama (10.254.254.50) manages the AWS firewalls. The expectation is that NETM
 ## Open questions
 
 - Is the environment CUI-bearing? Azure Government is assumed.
-- Default management group. Not set yet. Until it is, a new subscription (including a Kion-created one) lands at the tenant root. Setting it needs tenant-root elevation. Target is `mg-projects`.
-- Management group RBAC and policy. None assigned yet. The `AZ-` groups come first.
+- Default management group. Not set yet. Until it is, a new subscription (including a Kion-created one) lands at the tenant root. Target is `mg-projects`.
+- Management group policy. None assigned yet. RBAC status is in `rbac-and-access.md`.
 - Should Splunk and Cortex read Azure logs? AWS has `ARL-Logging-SplunkAccess` and SQS keys for both in ARLPSU-LogArchive. Azure mirrors AWS, so plan for an equivalent. Cortex is not mentioned anywhere in this repo.
 - Which `ss.` accounts exist, and who holds each one?
