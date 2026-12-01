@@ -13,7 +13,8 @@ This file holds rules only. Facts about accounts, profiles, IAM Identity Center,
 - Always pass `--profile`. The default profile has no credentials.
 - Commercial profiles share one SSO session and GovCloud profiles share another. They are separate logins.
 - When a token is expired, tell John to run `! aws sso login --profile <name>`. Do not work around it.
-- For GovCloud, `arlpsu-govcloud` reaches every other account in the organization. Ask John to log in to `arlpsu-govcloud` only, never to a per-account profile. Reach other accounts by assuming `OrganizationAccountAccessRole` from it, the way the scripts in `scripts/aws/` do.
+- For GovCloud, one `arlpsu-govcloud` login covers every account in the organization. The per-account profiles in `~/.aws/config` (for example `arlpsu-logarchive-govcloud`) share the same SSO session, so use them directly, read-only, once John has logged in to `arlpsu-govcloud`. Ask John to run `! aws sso login --profile arlpsu-govcloud` only.
+- Fall back to assuming `OrganizationAccountAccessRole` from `arlpsu-govcloud`, the way the scripts in `scripts/aws/` do, only when no per-account profile exists. Accounts that joined by invitation (all 20 today) may not have that role, so the per-account profile is the reliable path.
 - Spell out the IDC instance ARN in commands. Piping it through `xargs` mangled it once.
 - The `aws-mcp` MCP server has failed to connect in past sessions. Fall back to the CLI.
 - Do not change `~/.aws/config` without saying so, and back it up first.
