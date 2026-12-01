@@ -42,7 +42,7 @@ The org (`o-uwpj5760j5`) has 20 accounts, all directly under Root. There are no 
 |---|---|---|
 | Org management (SCPs are applied here) | ARLPSU (management) | `arlpsu-govcloud` |
 | Shared Services (owns the SES identity) | `ARL-ITS` (890884507059) | `arl-its-govcloud` |
-| Log archive (central CloudTrail bucket) | `ARLPSU-LogArchive` | not accessed yet |
+| Log archive (central CloudTrail bucket) | `ARLPSU-LogArchive` (233818600262) | `arlpsu-logarchive-govcloud` |
 | Test account for SCP rollout | `ARL-ITS-Sandbox` | `arl-its-sandbox-govcloud` |
 | Senders | Researcher and project accounts | `<account-name>-govcloud`. Surveyed 2026-11-23, no SES in any account (Section 4.1) |
 
