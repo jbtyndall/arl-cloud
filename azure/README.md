@@ -7,6 +7,7 @@ Planning. arl-hub-sub already holds experimental networking (VNets, a VPN gatewa
 | Doc | Purpose |
 |---|---|
 | `docs/tenant-and-subscriptions.md` | Tenant, subscriptions, EA billing, and admin access |
+| `docs/naming-and-tagging.md` | Management groups, resource names, and tags |
 | `docs/networking/azure-networking-design.md` | Network design, mirrors the AWS design |
 | `docs/networking/azure-ip-allocations.md` | Planned VNet and subnet allocations in 10.252.0.0/16 |
 | `docs/admin-guide/azure-network-implementation.md` | Step tracker for building it, including the NETM ticket draft |
