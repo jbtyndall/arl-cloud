@@ -8,6 +8,12 @@ Kion manages cloud accounts and cloud rules across clouds. Nothing beyond what i
 
 - Kion manages AWS accounts and cloud rules, but not AWS Service Control Policies. Kion's AWS Service Control Policies page is empty. The SCPs live only in AWS Organizations. See `aws/README.md`.
 
+## Docs
+
+| Doc | Purpose |
+|---|---|
+| `docs/azure-billing-source-setup.md` | Plan for connecting Kion to the Azure Government EA and enabling subscription creation |
+
 ## To document
 
 - How Kion is connected to each AWS organization and, later, Azure.
