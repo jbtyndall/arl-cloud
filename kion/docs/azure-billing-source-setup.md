@@ -8,7 +8,7 @@ Source: Kion support article "Enabling Azure account creation" (https://support.
 
 ## Goal
 
-Kion creates and manages Azure subscriptions for projects, the way it manages AWS accounts. Platform subscriptions (`arl-its`, `arlpsu-logarchive`) are created by hand and are not part of this setup.
+Kion creates and manages Azure subscriptions for projects, the way it manages AWS accounts. Platform subscriptions (`arlpsu-logarchive`, `arlpsu-network`, `arlpsu-shared`) and `arl-its` are created by hand and are not part of this setup.
 
 ## What exists today
 
@@ -87,9 +87,9 @@ Kion also needs Azure RBAC to manage subscriptions it creates, for example Owner
 3. Assign the Enrollment account subscription creator role to the service principal.
 4. Create the billing source in Kion and run Test Tenant Connection.
 5. Edit the billing source and turn on Allow Subscription Creation.
-6. Create the management groups (`mg-projects`, `mg-sandbox`) before the first Kion-created subscription, and decide which one Kion places subscriptions in.
+6. Management groups exist (created 2026-12-01). Set the default management group to `mg-projects` so Kion-created subscriptions do not land at the tenant root. Not set yet. Whether Kion honors it is unverified.
 7. Set the subscription naming template in Kion before the first project goes through it.
-8. First test: let Kion create `arl-its-sandbox`.
+8. First test: let Kion create `arl-its-testproject`, a fake research project owned by ITS. It is not a sandbox.
 
 ## Open items
 

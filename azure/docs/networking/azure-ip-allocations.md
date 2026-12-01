@@ -6,15 +6,15 @@ The table below is the PLAN. It does not match what is deployed. See "As found" 
 
 | VNet | VNet CIDR | Subnet | Subnet CIDR | Notes |
 |---|---|---|---|---|
-| **its-shared-vnet** | **10.252.0.0/18** | | | **Shared VNet in the ITS Shared Services subscription.** Hosts shared subnets for projects not requiring VNet-level isolation |
-| **its-security-vnet** | **10.252.253.0/24** | | | **Security VNet in the ITS Shared Services subscription** (subnet plan is a proposal, pending firewall decision) |
+| **its-shared-vnet** | **10.252.0.0/18** | | | **Shared VNet in the arlpsu-network subscription.** Hosts shared subnets for projects not requiring VNet-level isolation |
+| **its-security-vnet** | **10.252.253.0/24** | | | **Security VNet in the arlpsu-network subscription** (subnet plan is a proposal, pending firewall decision) |
 | | | GatewaySubnet | 10.252.253.0/27 | VPN Gateway. Name is required by Azure |
 | | | its-security-mgmt-subnet | 10.252.253.32/27 | Firewall management interfaces |
 | | | its-security-fwha-subnet | 10.252.253.64/27 | Firewall HA sync (VM-Series only) |
 | | | its-security-public-subnet | 10.252.253.96/27 | Firewall Internet-facing interfaces |
 | | | its-security-private-subnet | 10.252.253.128/27 | Firewall internal interfaces and ILB frontend |
 | | | AzureFirewallSubnet | 10.252.253.192/26 | Only if Azure Firewall is chosen. Must be /26 or larger. Name is required |
-| **its-management-vnet** | **10.252.254.0/24** | | | **Management VNet in the ITS Shared Services subscription** |
+| **its-management-vnet** | **10.252.254.0/24** | | | **Management VNet in the arlpsu-network subscription** |
 | | | its-management-dns-inbound-subnet | 10.252.254.0/28 | DNS Private Resolver inbound endpoint (/28 minimum) |
 | | | its-management-dns-outbound-subnet | 10.252.254.16/28 | DNS Private Resolver outbound endpoint (/28 minimum) |
 | | | its-management-subnet | 10.252.254.128/25 | Management servers |
