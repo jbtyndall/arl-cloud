@@ -42,7 +42,6 @@ Held by two users on purpose during the build-out. It lets them grant themselves
 |---|---|
 | Remove ss.jbt8's standing Owner | On `mg-platform`, `mg-projects`, `mg-decommissioned`, and the five subscriptions. The group's Owner at `mg-arlpsu` covers them once activated. Remove after one real piece of work is done through an activation |
 | Reader group | Assign Reader to `AZ-ARLPSU-Reader` at `mg-arlpsu`. First test that a Reader-only account can query Log Analytics. If not, the log readers need `Log Analytics Reader` as well |
-| Default management group | Not set, so a new subscription lands at the tenant root. Target `mg-projects`. The PUT as ss.jbt8 returned AuthorizationFailed for `Microsoft.Management/managementGroups/settings/write`. Try the portal Settings tab, or a temporary Owner at `/`, then the PUT, then remove the Owner. Verify with a GET afterward |
 | Kion's Azure RBAC | Assign Kion's service principal (2d4d7561-0c4d-4d51-a1d0-1508141b92b4) Owner on `mg-projects`, directly, before the first Kion subscription. Kion's documentation says the service needs the owner role on the management group it manages. Whether Kion makes Entra groups or assigns users is undocumented. Test with `arl-its-testproject` |
 | Splunk and Cortex | Direct role assignments to their service principals, not groups. Not designed. Cortex is not mentioned elsewhere in this repo |
 | Log tamper protection | Locked storage immutability (compliance mode, `allowProtectedAppendWrites`), `allowSharedKeyAccess` off, and a CanNotDelete lock on `arlpsu-logarchive`. AWS CloudTrail uses Object Lock COMPLIANCE for 365 days |
@@ -100,9 +99,11 @@ Dangling Owner cleanup. `az role assignment delete --ids` fails at management gr
 az rest --method delete --url "https://management.usgovcloudapi.net/providers/Microsoft.Management/managementGroups/a704ffbf-6752-4e15-9863-d25c5b90b2d1/providers/Microsoft.Authorization/roleAssignments/74592110-7e53-4763-9f0f-0c7b569a9fcb?api-version=2022-04-01"
 ```
 
-Did not work: the default management group PUT. It returned AuthorizationFailed as ss.jbt8 even with User Access Administrator at `/`. Cause not confirmed. See "Not done yet".
+Default management group. The PUT returned AuthorizationFailed as ss.jbt8, and the portal gave the same error. User Access Administrator at `/` does not include `settings/write`. The fix was a temporary Hierarchy Settings Administrator grant at `/`. In Git Bash, `--scope /` is rewritten into a Windows path and fails with MissingSubscription, so set `MSYS_NO_PATHCONV=1`. The portal change worked after the grant. `az role assignment delete --scope /` reported "No matched assignments" even though the grant existed, so remove it by ID with REST, as below. The tenant settings are in `tenant-and-subscriptions.md`.
 
 ```
+MSYS_NO_PATHCONV=1 az role assignment create --assignee-object-id <your object id> --assignee-principal-type User --role 350f8d15-c687-4448-8ae1-157740a3936d --scope /
+az rest --method delete --url "https://management.usgovcloudapi.net/providers/Microsoft.Authorization/roleAssignments/<assignment id from the create output>?api-version=2022-04-01"
 az rest --method put --url "https://management.usgovcloudapi.net/providers/Microsoft.Management/managementGroups/a704ffbf-6752-4e15-9863-d25c5b90b2d1/settings/default?api-version=2021-04-01" --body '{"properties":{"defaultManagementGroup":"/providers/Microsoft.Management/managementGroups/mg-projects"}}'
 ```
 

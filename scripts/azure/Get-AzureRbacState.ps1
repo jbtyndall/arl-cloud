@@ -12,6 +12,7 @@
         eligible through an AZ- group. User Access Administrator at the root is expected during the build-out.
       - EXPIRING: a PIM eligible assignment that ends within WarnDays.
       - NO-DEFAULT-MG: the default management group is not set, so new subscriptions land at the tenant root.
+      - OPEN-MG-CREATION: any user in the tenant can create management groups.
       - GROUP: an AZ- group that is missing, or Owner is not role-assignable.
 
     Run as a user who can read role assignments at the tenant root (a Reader at mg-arlpsu is not enough
@@ -240,6 +241,9 @@ if (-not $defaultSetting.properties.defaultManagementGroup) {
 }
 else {
     Write-Log -Level INFO -RunId $runId -Message "DEFAULT-MG $($defaultSetting.properties.defaultManagementGroup)"
+}
+if ($defaultSetting -and -not $defaultSetting.properties.requireAuthorizationForGroupCreation) {
+    Add-Finding -Flag 'OPEN-MG-CREATION' -Detail 'Any user in the tenant can create management groups. Turn on "Require write permissions for creating new management groups".'
 }
 
 foreach ($name in $ExpectedGroupNames) {

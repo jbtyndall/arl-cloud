@@ -45,7 +45,16 @@ Tenant Root Group
     └── mg-decommissioned   arl-hub-sub
 ```
 
-Writing the tenant-wide default management group setting returned AuthorizationFailed for ss.jbt8, who holds User Access Administrator at `/`. The cause is not confirmed. See `rbac-and-access.md` for the options to try.
+### Tenant settings
+
+Set 2026-12-01 in the portal (Management groups, Settings). Read back through the API the same day.
+
+| Setting | Value | Why |
+|---|---|---|
+| Default management group for new subscriptions | `mg-projects` | A new subscription, including one Kion creates, lands under `mg-arlpsu` and not at the tenant root |
+| Require write permissions for creating new management groups | On | By default any user in the tenant can create management groups. With it on, creating one needs write access on the parent |
+
+Changing either one needs the `Microsoft.Management/managementGroups/settings/write` action. User Access Administrator at `/` does not include it. The error was AuthorizationFailed in both the CLI and the portal until ss.jbt8 was granted Hierarchy Settings Administrator (`350f8d15-c687-4448-8ae1-157740a3936d`) at `/` for the change. That grant was temporary (assignment `023c2854-7ee4-43b8-80c7-bd037764e3cf`) and was removed the same day. The audit script confirmed it was gone. Not tested: Kion creating management groups with the second setting on. Its planned Owner on `mg-projects` should cover that.
 
 Access to the management groups is in `rbac-and-access.md`. Two users hold User Access Administrator at `/` on purpose during the build-out, and that doc says when to remove it.
 
@@ -79,7 +88,6 @@ Panorama (10.254.254.50) manages the AWS firewalls. The expectation is that NETM
 ## Open questions
 
 - Is the environment CUI-bearing? Azure Government is assumed.
-- Default management group. Not set yet. Until it is, a new subscription (including a Kion-created one) lands at the tenant root. Target is `mg-projects`.
 - Management group policy. None assigned yet. RBAC status is in `rbac-and-access.md`.
 - Should Splunk and Cortex read Azure logs? AWS has `ARL-Logging-SplunkAccess` and SQS keys for both in ARLPSU-LogArchive. Azure mirrors AWS, so plan for an equivalent. Cortex is not mentioned anywhere in this repo.
 - Which `ss.` accounts exist, and who holds each one?
