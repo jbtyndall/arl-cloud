@@ -24,7 +24,7 @@
   },
   "groups": {
     "AZ-ARLPSU-Owner": {
-      "description": "Owner on management group mg-arlpsu and every subscription below it.",
+      "description": "Owner on management group mg-arlpsu and every subscription below it",
       "role_assignable": true,
       "owners": ["8f8286f9-8f02-4622-af30-a76bac7064bb"],
       "members": ["8f8286f9-8f02-4622-af30-a76bac7064bb"],
@@ -33,7 +33,7 @@
       ]
     },
     "AZ-ARLPSU-Reader": {
-      "description": "Reader on management group mg-arlpsu and every subscription below it.",
+      "description": "Reader on management group mg-arlpsu and every subscription below it",
       "role_assignable": false,
       "owners": ["8f8286f9-8f02-4622-af30-a76bac7064bb"],
       "members": [],
