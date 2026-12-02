@@ -1,6 +1,6 @@
 # Firewall Monitoring
 
-Last updated: 2026-11-27
+Last updated: 2026-12-02
 
 Detects a hung or disconnected Palo Alto VM-Series firewall in the ARL-ITS account (890884507059, us-gov-west-1) and emails an alert through SES. Built after the 2026-11-26 incident, where FW2 was dead for about 28 hours and FW1 hung with no peer, and nothing alerted. See `aws/govcloud/docs/networking/troubleshooting-palo-alto-vm-series-ha.md`.
 
@@ -27,7 +27,7 @@ Alarms send on both ALARM and OK. CloudWatch only notifies on state changes, so 
 
 ## Auto-remediation
 
-A fourth Lambda (`its-firewall-monitor-remediator`) listens on the same SNS topic and can stop and start a hung firewall. It was deployed 2026-11-27 in `dry-run` mode: it emails what it would have done and changes nothing. A dry-run email has not yet been seen.
+A fourth Lambda (`its-firewall-monitor-remediator`) listens on the same SNS topic and can stop and start a hung firewall. It was deployed 2026-11-27 in `dry-run` mode, where it emails what it would have done and changes nothing. Dry-run emails were confirmed received on 2026-12-02 (`its-fw2-management-unreachable` evaluated as `would-restart` on the standby). John set the mode to `enabled` the same day, so it now restarts a hung firewall on its own.
 
 | Alarm | Action |
 | --- | --- |
@@ -51,7 +51,7 @@ Change the mode. Run this in **PowerShell**. Git Bash rewrites the leading `/` i
 aws ssm put-parameter --profile arl-its-govcloud --region us-gov-west-1 --name /arl-monitoring/firewall/auto-restart --type String --overwrite --value enabled
 ```
 
-Use `dry-run` or `disabled` as the value to turn it back down. The template sets the parameter to `dry-run` only when it is created or when the template value changes, so a normal redeploy does not reset a mode set by hand.
+Use `dry-run` or `disabled` as the value to turn it back down. The template sets the parameter to `enabled` only when it is created or when the template value changes, so a normal redeploy does not reset a mode set by hand.
 
 Limits:
 
@@ -61,11 +61,11 @@ Limits:
 - The stop waits up to about 12 minutes. If it times out, the instance is left stopping or stopped and the failure email says how to start it.
 - Not exercised against real EC2 yet. Unit tests use mocks.
 
-Rollout: it is in `dry-run` now. Force an alarm to confirm the dry-run email (`aws cloudwatch set-alarm-state` on `its-fw2-instance-status-failed`), then set `enabled`. Note a forced alarm in `enabled` mode will really restart the firewall if the guards pass.
+Rollout: the mode is `enabled` as of 2026-12-02. It was set by hand in SSM (parameter version 2), and the template default is now `enabled` to match. The template change has not been deployed yet. Until it is, the template and the live parameter agree on the value but CloudFormation still has `dry-run` on record, so the first deploy will show the parameter as changed and set it to `enabled`. A forced alarm in `enabled` mode will really restart the firewall if the guards pass.
 
 ## Reviewing what the remediator did
 
-The remediator logs one `Evaluated a firewall alarm` line for every ALARM notification, with the alarm, instance, mode, action (`would-restart`, `restart`, or `skip`), and reason. In `dry-run` it also emails each would-restart. A quiet log means no alarm reached ALARM, not that the monitor is broken. Review these every few days while in `dry-run`, and before changing the mode to `enabled`.
+The remediator logs one `Evaluated a firewall alarm` line for every ALARM notification, with the alarm, instance, mode, action (`would-restart`, `restart`, or `skip`), and reason. In `dry-run` it also emails each would-restart. A quiet log means no alarm reached ALARM, not that the monitor is broken. Review these every few days, and check that `Mode=enabled` after any redeploy.
 
 Every evaluation the remediator made (Git Bash or PowerShell):
 

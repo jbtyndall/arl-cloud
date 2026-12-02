@@ -154,7 +154,7 @@ Resources:
     Properties:
       Name: /arl-monitoring/firewall/auto-restart
       Type: String
-      Value: dry-run
+      Value: enabled
       Description: "Firewall auto-restart mode. enabled = stop and start a hung firewall. dry-run = email only. disabled = do nothing."
 
   RemediatorRole:
