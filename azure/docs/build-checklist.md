@@ -15,18 +15,23 @@ Run `scripts/azure/Get-AzureRbacState.ps1` to check the RBAC state (read-only).
 - The default management group is `mg-projects`. Management group creation needs write permission.
 - Terraform (`../terraform/`) now manages the foundation. It imported the existing management groups, subscriptions, placements, groups, PIM eligibility, and tenant settings, then built a new Kion app, service principal, secret, billing role, and Owner on `mg-projects`. The hand-built Kion app was deleted. `terraform plan` reports no changes.
 - Kion has the billing role and Owner on `mg-projects`, both verified live. Kion itself is not connected to Azure yet. Read the new secret with `terraform output -raw kion_client_secret` in `azure/terraform`.
-- Terraform state is local and holds the Kion secret. Keep it out of git and off shared drives until IAC-03 is done.
+- Terraform state is remote (IAC-03), in `starlpsutfstateprod` in `arlpsu-shared`, with Entra-only access for `AZ-ARLPSU-Owner`. It holds the Kion secret. The local state files are deleted. The endpoint is public until IAC-06. New subscriptions need resource providers registered before first use, and the backend script registers `Microsoft.Storage`.
+- Kion app client ID `932fa6ce-4e3e-45a1-8d73-fb4dc2e12da5`, service principal object ID `6e209841-91ba-49c1-a7eb-a89bd5550ac7`. The billing role is on enrollment account 414493.
+- Run Terraform from `azure/terraform`: `terraform init "-backend-config=backend.hcl"`, then `terraform plan -var config_file=arlpsu.config.json -no-color`. It needs PIM Owner active. `plan` reports no changes as of 2026-12-02.
 - The audit script reports 4 findings, all expected: two root User Access Administrator entries and two Owners on `arl-hub-sub`.
 - Nothing is built for logging, networking, or policy. `arl-hub-sub` still holds the old experimental network.
 
 ## Next steps, in order
 
-1. IAC-03: Move Terraform state to a locked-down remote backend, or at least a protected location, because it holds the Kion secret.
-2. KION-01: Connect the Azure billing source in Kion with the new client ID and secret.
-3. KION-02: Test with `arl-its-testproject`.
-4. LEG-01: Tear down `arl-hub-sub`, one resource group at a time. Keep the arlex websites.
-5. IAM-04: Test whether a Reader-only account can query Log Analytics, then assign the Reader group.
-6. LOG-01: Build the log workspace and tamper protection in `arlpsu-logarchive`.
+1. KION-01: Connect the Azure billing source in Kion with the new client ID and secret.
+2. KION-02: Test with `arl-its-testproject`.
+3. LEG-01: Tear down `arl-hub-sub`, one resource group at a time. Keep the arlex websites.
+4. IAM-04: Test whether a Reader-only account can query Log Analytics, then assign the Reader group.
+5. LOG-01: Build the log workspace and tamper protection in `arlpsu-logarchive`.
+
+Also open, no order yet: IAC-04 (tag cleanup), IAC-05 (`end_date_relative` warning), IAC-06 (private endpoint for the state account, after the network build), KION-03 to KION-05.
+
+KION-01 steps: John runs `terraform output -raw kion_client_secret` himself. Tenant ID is `a704ffbf-6752-4e15-9863-d25c5b90b2d1`, the client ID is above, and the EA is billing account 5373722. The field list and UI steps are in `../../kion/docs/azure-billing-source-setup.md`. Read that doc for what the Kion form asks for.
 
 ## IAM: Identity and access
 
@@ -68,7 +73,7 @@ Detail: `../../kion/docs/azure-billing-source-setup.md`.
 |---|---|---|---|
 | KION-00 | Kion service principal: billing role and Owner on `mg-projects` | Done | Rebuilt by Terraform 2026-12-02. Owner verified by the audit script, billing role verified by listing the enrollment account assignments. Not tested with a real Kion subscription |
 | KION-01 | Connect the Azure billing source in Kion | Not started | New client ID 932fa6ce. The secret expires 8760 hours after 2026-12-02. Put the date on a shared calendar |
-| KION-02 | Test with `arl-its-testproject` | Not started | Finds out whether Kion makes Entra groups or assigns users |
+| KION-02 | Test with `arl-its-testproject` | Not started | Finds out whether Kion makes Entra groups or assigns users. Also check whether the new subscription has resource providers registered. `arlpsu-shared` had `Microsoft.Storage` unregistered, which surfaced as `SubscriptionNotFound`. See the Terraform README troubleshooting |
 | KION-03 | Second owner on the Kion app registration | Not started | Add the object ID to `kion.owners` in the config, then apply |
 | KION-04 | Kion subscription naming template matches the standard | Not started | See `../../docs/tagging-and-naming.md` |
 | KION-05 | Confirm what tags Kion applies to subscriptions | Not started | |
@@ -97,9 +102,10 @@ Detail: `../terraform/README.md`.
 |---|---|---|---|
 | IAC-01 | Terraform for the foundation (management groups, subscriptions, groups, PIM, tenant settings, Kion), driven by a JSON config | Done | Applied 2026-12-02. 17 resources imported, 6 created. Verified by a `plan` with no changes and the audit script |
 | IAC-02 | Import the existing ARL resources and prove a clean plan | Done | `import {}` blocks in `imports.tf`, gated by `import_existing` (now false). The PIM assignment, settings, and subscriptions use `ignore_changes` to avoid replacement. See the Terraform README |
-| IAC-03 | Remote state backend with restricted access | Not started | State is local and holds the Kion client secret. Now more urgent, since the state is real |
+| IAC-03 | Remote state backend with restricted access | Done | Verified 2026-12-02. Script run and re-run, state migrated, `plan` against the remote state showed no changes, and the portal showed the blob, shared key access disabled, and the `CanNotDelete` lock. Local state files deleted. Versioning and soft delete were set by the script but not checked in the portal |
 | IAC-04 | Tag cleanup: live tags `created-by` and `owner` on `arl-its` and `arlpsu-logarchive` do not match the naming standard (Owner, Billing Code, Application) | Not started | Change the config tags, then apply |
 | IAC-05 | Replace deprecated `end_date_relative` on the Kion secret | Not started | Low priority. Warns on every plan. Use a `time_rotating` resource |
+| IAC-06 | Make the state storage account private (private endpoint, public access off) | Not started | After the network build (NET-04 and later). Until then the account is public with Entra-only sign-in |
 
 ## NET: Network
 

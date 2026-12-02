@@ -1,6 +1,6 @@
 # Azure
 
-Last updated: 2026-12-01
+Last updated: 2026-12-02
 
 Planning. arl-hub-sub already holds experimental networking (VNets, a VPN gateway with no tunnel). See `docs/networking/azure-ip-allocations.md`. The network design is drafted. Hub topology and firewall are undecided.
 
@@ -10,7 +10,7 @@ Planning. arl-hub-sub already holds experimental networking (VNets, a VPN gatewa
 | `docs/tenant-and-subscriptions.md` | Tenant, subscriptions, EA billing, and admin access |
 | `docs/naming-and-tagging.md` | Management groups, resource names, and tags |
 | `docs/rbac-and-access.md` | `AZ-` groups, role assignments, PIM, and what is still open |
-| `terraform/README.md` | Terraform for the foundation, driven by a JSON config. Not validated yet |
+| `terraform/README.md` | Terraform for the foundation, driven by a JSON config. Applied to the live tenant, with remote state |
 | `docs/networking/azure-networking-design.md` | Network design, mirrors the AWS design |
 | `docs/networking/azure-ip-allocations.md` | Planned VNet and subnet allocations in 10.252.0.0/16 |
 | `docs/admin-guide/azure-network-implementation.md` | Step tracker for building it, including the NETM ticket draft |

@@ -2,7 +2,7 @@
 
 Last updated: 2026-12-02
 
-Status: Applied to the live ARL tenant on 2026-12-02. Seventeen existing resources were imported, then Terraform created the Kion app, service principal, secret, Owner on `mg-projects`, and the billing role. With `import_existing` set to `false`, `terraform plan` reports no changes. Terraform 1.17.2. `end_date_relative` on the Kion secret is deprecated and warns on every plan. `timeadd(timestamp())` would show a diff on every plan, so the warning stays until a `time_rotating` resource is worth adding. The state is local and holds the Kion secret (checklist IAC-03).
+Status: Applied to the live ARL tenant on 2026-12-02. Seventeen existing resources were imported, then Terraform created the Kion app, service principal, secret, Owner on `mg-projects`, and the billing role. With `import_existing` set to `false`, `terraform plan` reports no changes. Terraform 1.17.2. `end_date_relative` on the Kion secret is deprecated and warns on every plan. `timeadd(timestamp())` would show a diff on every plan, so the warning stays until a `time_rotating` resource is worth adding. The state is in a remote `azurerm` backend and holds the Kion secret (see State backend, checklist IAC-03).
 
 Rebuilds the Azure foundation described in `../docs/tenant-and-subscriptions.md` and `../docs/rbac-and-access.md` in any tenant. Every tenant-specific value comes from one JSON file.
 
@@ -63,6 +63,42 @@ terraform output -raw kion_client_secret
 - A 401 from the Entra provider after a long session is Continuous Access Evaluation. Run `az logout` then `az login`.
 - Changing the tenant settings through Terraform needs elevated access at the tenant root. The settings resource ignores changes to its body, so edit the config, taint `azapi_resource.management_group_settings`, and apply while elevated.
 
+## State backend
+
+State lives in an `azurerm` backend: storage account `starlpsutfstateprod`, container `tfstate`, key `azure-foundation.tfstate`, in resource group `rg-arlpsu-tfstate-prod` in `arlpsu-shared`. Values are in `backend.hcl` (no secrets). `versions.tf` holds an empty `backend "azurerm" {}` block, so every `init` needs `-backend-config=backend.hcl`.
+
+Status: built and verified 2026-12-02 (checklist IAC-03). State migrated from local, `plan` showed no changes against the remote state, and the local state files were deleted.
+
+| Setting | Value |
+|---|---|
+| Sign-in | Entra only. Shared key access off, `use_azuread_auth = true` |
+| Data access | `Storage Blob Data Contributor` on the container for `AZ-ARLPSU-Owner`. Subscription Owner alone cannot read blobs |
+| Network | Public endpoint, no firewall. Private endpoint later (IAC-06) |
+| Protection | GRS, TLS 1.2, no anonymous access, blob versioning, 30-day soft delete for blobs and containers, `CanNotDelete` lock |
+
+Set it up once, in PowerShell 7. Activate PIM Owner first.
+
+```
+az cloud set --name AzureUSGovernment
+az login
+pwsh scripts/azure/New-TerraformStateBackend.ps1 -WhatIf
+pwsh scripts/azure/New-TerraformStateBackend.ps1
+cd azure/terraform
+terraform init -migrate-state "-backend-config=backend.hcl"
+terraform plan -var config_file=arlpsu.config.json
+```
+
+The `plan` must report no changes. `init -migrate-state` empties `terraform.tfstate` but leaves `terraform.tfstate.backup` with the Kion secret in plaintext. Delete the backup once the plan passes.
+
+Troubleshooting:
+
+- **`SubscriptionNotFound` on a subscription you can list.** Found and confirmed 2026-12-02 on `arlpsu-shared`: registering the provider cleared the error. A new subscription has most resource providers unregistered, and the first call to one (here `az storage account check-name`) answers `SubscriptionNotFound` instead of saying so. `az account show --subscription` and `az group list` still work, because the first reads a local cache and the second needs no provider. Check with `az provider show --namespace Microsoft.Storage --subscription <id> --query registrationState -o tsv`. Fix with `az provider register --namespace Microsoft.Storage --subscription <id> --wait`. The backend script does this itself. Expect the same for any other new subscription, including ones Kion creates.
+- **"No positional arguments are expected" from `terraform init` in PowerShell.** PowerShell splits `-backend-config=backend.hcl` at the dot. Quote it: `terraform init "-backend-config=backend.hcl"`. Git Bash does not need the quotes. Also confirm you are in `azure/terraform`.
+- **`-o was unexpected at this time` from `az` in PowerShell.** `az` is a `.cmd` file, so `(`, `)`, and `&` in an argument break it. Use JMESPath without parentheses (`[].name`, not `length(@)`).
+- **403 on init or plan.** The signed-in account is not in `AZ-ARLPSU-Owner`, or the role assignment has not propagated. Wait a few minutes and retry.
+- **"state blob is already locked."** A crashed run left a lease. Confirm nobody is running Terraform, then `terraform force-unlock <lock id>` using the ID in the error.
+- **Recover a bad state.** Blob versioning keeps prior versions and soft delete keeps deleted ones for 30 days. Restore the previous version of `azure-foundation.tfstate` in the portal.
+
 ## Existing tenant (ARL)
 
 Everything in `arlpsu.config.json` existed before Terraform. `imports.tf` holds `import {}` blocks gated by `import_existing`, so a plan shows exactly what will be adopted. Done for ARL on 2026-12-02, so `import_existing` is `false` now. The blocks do nothing when it is `false`.
@@ -86,7 +122,8 @@ Decisions and quirks from the import:
 
 ## Risks
 
-- **State holds secrets.** The Kion client secret is in the state file. Keep state in a locked-down remote backend (an `azurerm` backend on a storage account in `arlpsu-shared` or `arlpsu-logarchive`), never in git. The backend is not configured yet.
+- **State holds secrets.** The Kion client secret is in the state file. It belongs in the remote backend below, never in git. Until the migration is done and verified (checklist IAC-03), the state is local.
+- **The state storage account is public.** Sign-in is Entra only and shared keys are off, but the endpoint is reachable from the internet. A private endpoint is checklist IAC-06.
 - **Subscriptions are protected.** `prevent_destroy` is set and the provider will not cancel subscriptions on destroy. Cancel one by hand.
 - **PIM eligibility expires.** Changing `end` in the config replaces the assignment, and `ignore_changes` does not prevent that. Renew before it lapses (checklist IAM-07) and plan carefully.
 - **Billing role and settings use `azapi` with schema validation off.** The billing role (`2019-10-01-preview`) and the settings (`2021-04-01`) both worked in Azure Government on 2026-12-02. The billing role was created and read back.

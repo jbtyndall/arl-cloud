@@ -26,6 +26,17 @@ This file holds rules only. Facts about accounts, profiles, IAM Identity Center,
 - Give one command per step, with the known fixes already in it. Do not hand John a command you expect to fail and then a fallback.
 - Read-only checks go through `scripts/azure/Get-AzureRbacState.ps1`, not `az rest` with `&` or `( )` in the URL.
 
+## Terraform (Azure)
+
+- Run from `azure/terraform` with `-var config_file=arlpsu.config.json`. Setup, backend, and troubleshooting are in `azure/terraform/README.md`.
+- `!` commands cannot answer prompts. Use `-auto-approve -no-color` on `apply`, and `-force-copy` on `init -migrate-state`.
+- A 401 from the azuread provider is CAE. Tell John to run `az logout; az login`.
+- In PowerShell, quote flags that contain a dot: `terraform init "-backend-config=backend.hcl"`. In `az` arguments, avoid `(`, `)`, and `&` (use `[].name`, not `length(@)`).
+- The state holds the Kion client secret. Never read, print, or paste the state, state backups, or `terraform output -raw kion_client_secret`. John reads the secret himself.
+- Reading state needs PIM Owner active and the Blob Data Contributor role through `AZ-ARLPSU-Owner`. A 403 or `SubscriptionNotFound` on a new subscription usually means PIM is inactive or a resource provider is unregistered. Check `az provider show` before guessing.
+- Writes to tenant root settings need elevation John does not hold. The settings resource ignores `body` and `schema_validation_enabled` on purpose.
+- John runs identity, billing, and RBAC writes. Give him the exact command and the expected result.
+
 ## Cleanup
 
 - Always clean up unused and test resources. When a test ends or a feature is dropped, remove what it created (roles, StackSets, stacks, buckets, configuration changes) in the same session and log the removal. Do not leave idle resources deployed and call it "tracked as an open item".
@@ -52,3 +63,4 @@ This file holds rules only. Facts about accounts, profiles, IAM Identity Center,
 
 - John performs all `git add` and `git commit`. Provide the commands and message. Never run them.
 - Do not add Claude attribution lines to commit messages, per John's global instructions.
+- A commit recommendation is the `git add` command, a blank line, the commit message, and a next step. Run `git status` first and list only the files that belong in the commit.
