@@ -19,11 +19,11 @@ There is no `mg-sandbox`. In Microsoft's landing zone pattern a sandbox is isola
 
 ## Resource names
 
-Format: `<type>-<area>-<workload>-<env>`
+Format: `<type>-<area>-<workload>[-<env>]`
 
 - `<type>` is the resource type abbreviation below.
 - `<area>` is `its` for ITS-run resources or the project name.
-- `<env>` is `prod`, `test`, or `dev`.
+- `<env>` is `test` or `dev`, and only when a prod twin of that resource exists. Prod carries no token. The `Environment` tag records it. Changed 2026-12-02: everything in the platform subscriptions is prod, so the token added nothing. The examples below that end in `-prod` predate this change.
 - No region token. ARL uses one region today (US Gov Virginia). Add one only when a second region exists, and then add it everywhere.
 
 | Resource | Prefix | Example |
@@ -34,7 +34,7 @@ Format: `<type>-<area>-<workload>-<env>`
 | Network security group | `nsg-` | `nsg-its-shared-prod-mgmt` |
 | Route table | `rt-` | `rt-its-shared-prod` |
 | Virtual machine | `vm-` | `vm-its-rancher01` |
-| Log Analytics workspace | `log-` | `log-arlpsu-prod` |
+| Log Analytics workspace | `log-` | `log-arlpsu` |
 | Key vault | `kv-` | `kv-its-prod` |
 | Storage account | `st` plus no hyphens | `stitsarlexprod` |
 

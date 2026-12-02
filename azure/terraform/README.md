@@ -24,8 +24,8 @@ Rebuilds the Azure foundation described in `../docs/tenant-and-subscriptions.md`
 
 | File | Builds |
 |---|---|
-| `logging/log-analytics.tf` | Resource group, a CanNotDelete lock on it, and the central workspace `log-arlpsu-prod` (LOG-01) |
-| `logging/alerts.tf` | Action group `ag-arlpsu-logging-prod` (email to `azure@arl.psu.edu`) and an Activity Log alert on diagnostic setting deletion |
+| `logging/log-analytics.tf` | Resource group, a CanNotDelete lock on it, and the central workspace `log-arlpsu` (LOG-01) |
+| `logging/alerts.tf` | Action group `ag-arlpsu-logging` (email to `azure@arl.psu.edu`) and an Activity Log alert on diagnostic setting deletion |
 
 Run it from `azure/terraform/logging`:
 

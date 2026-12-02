@@ -9,6 +9,14 @@ resource "azurerm_management_lock" "logging_resource_group" {
   scope      = azurerm_resource_group.logging.id
   lock_level = "CanNotDelete"
   notes      = "Central logging workspace. Remove the lock only as part of a documented change. See azure/docs/logging-design.md."
+
+  # Terraform destroys the lock before the resources listed here, and creates it after them. Without this, a
+  # replace deletes the lock and its siblings in parallel and Azure rejects the deletes with ScopeLocked.
+  depends_on = [
+    azurerm_log_analytics_workspace.central,
+    azurerm_monitor_action_group.logging,
+    azurerm_monitor_activity_log_alert.diagnostic_setting_deleted,
+  ]
 }
 
 resource "azurerm_log_analytics_workspace" "central" {

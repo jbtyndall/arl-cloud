@@ -37,6 +37,11 @@ This file holds rules only. Facts about accounts, profiles, IAM Identity Center,
 - Writes to tenant root settings need elevation John does not hold. The settings resource ignores `body` and `schema_validation_enabled` on purpose.
 - John runs identity, billing, and RBAC writes. Give him the exact command and the expected result.
 
+## Tickets and other teams
+
+- Tickets for other teams (Exchange admins, NETM, and so on) are plain language. Say what is needed and why. Never include commands, because John does not hand them out.
+- Verify Azure Government feature support against Microsoft documentation and say what was checked. Public Azure docs do not guarantee Gov.
+
 ## Cleanup
 
 - Always clean up unused and test resources. When a test ends or a feature is dropped, remove what it created (roles, StackSets, stacks, buckets, configuration changes) in the same session and log the removal. Do not leave idle resources deployed and call it "tracked as an open item".

@@ -8,11 +8,13 @@ Design for central logging in the `arlpsu-logarchive` subscription (f0bd3630-f59
 
 | Item | Value |
 |---|---|
-| Resource group | `rg-arlpsu-logarchive-prod`, usgovvirginia, `CanNotDelete` lock `lock-cannotdelete-logging` |
-| Workspace | `log-arlpsu-prod`, PerGB2018 (pay-as-you-go), 90 days interactive, no daily cap |
-| Workspace ID | `/subscriptions/f0bd3630-f59b-4595-9886-75abdd8a7cd9/resourceGroups/rg-arlpsu-logarchive-prod/providers/Microsoft.OperationalInsights/workspaces/log-arlpsu-prod` |
+| Resource group | `rg-arlpsu-logarchive`, usgovvirginia, `CanNotDelete` lock `lock-cannotdelete-logging` |
+| Workspace | `log-arlpsu`, PerGB2018 (pay-as-you-go), 90 days interactive, no daily cap |
+| Workspace ID | `/subscriptions/f0bd3630-f59b-4595-9886-75abdd8a7cd9/resourceGroups/rg-arlpsu-logarchive/providers/Microsoft.OperationalInsights/workspaces/log-arlpsu` |
 | Terraform | `../terraform/logging`, state key `azure-logging.tfstate`, separate from the foundation state that holds the Kion secret (IAC-08) |
 | Tags | `Application`, `Environment`, `Owner`. `Billing Code` is missing until the code is supplied |
+
+Renamed 2026-12-02 to drop the `-prod` token (see `naming-and-tagging.md`). The resource group, workspace, action group, and alert were recreated, which lost nothing because no source sent to the workspace yet. The first apply failed with ScopeLocked because Terraform deleted the lock and its sibling resources in parallel. The lock now has `depends_on` on those resources, so it is destroyed first and created last. Verified after the second apply with `az` reads (names, workspace state, lock, action group receiver, alert scope) and a `terraform plan` with no changes. The resource group had no lock for a few minutes between the two applies. The earlier action group delivery test does not carry over to the new action group and needs a re-test.
 
 Verified 2026-12-02 with `az` reads after the apply. The four providers (OperationalInsights, Insights, Storage, Security) are registered on the subscription.
 
@@ -22,7 +24,7 @@ Verified 2026-12-02 with `az` reads after the apply. The four providers (Operati
 
 One workspace holds platform, audit, and security logs: Activity Log, Entra, and Defender. Project resource logs do not go here. If they ever do, resource-context access (decision 4) keeps projects apart without a redesign.
 
-The name follows the naming standard (`log-arlpsu-prod`). The legacy workspaces in `arl-hub-sub` carry a region token and are retired by LEG-01.
+The name follows the naming standard (`log-arlpsu`). The legacy workspaces in `arl-hub-sub` carry a region token and are retired by LEG-01.
 
 The resource group lock stops accidental deletion. It is not tamper protection, because any Owner can remove it. Tamper protection is decision 2.
 
@@ -76,9 +78,9 @@ Per `../../docs/monitoring-standards.md`, a source that stops sending is a failu
 - A scheduled query alert in the workspace compares the newest `TimeGenerated` per expected source against a threshold: `AzureActivity` per subscription, `SigninLogs`, `AuditLogs`, and Defender alerts. The source list is explicit, so a source that never sends also fails.
 - An Activity Log alert on diagnostic setting changes and deletions.
 - A Resource Health alert on the workspace itself, because an alert inside the workspace cannot catch the workspace failing.
-- Delivery: action group `ag-arlpsu-logging-prod` to `azure@arl.psu.edu` (IT-232993, created 2026-12-02 as a cloud-only shared mailbox in Exchange Online, unlike `aws@`, which syncs from on-prem AD). John confirmed the mailbox settings. The address is `alerts.email` in the logging config.
+- Delivery: action group `ag-arlpsu-logging` to `azure@arl.psu.edu` (IT-232993, created 2026-12-02 as a cloud-only shared mailbox in Exchange Online, unlike `aws@`, which syncs from on-prem AD). John confirmed the mailbox settings. The address is `alerts.email` in the logging config.
 - **Sequencing:** the silent-source query alert is not built yet. Nothing sends to the workspace, so it would fire on creation. Build it with LOG-04 and LOG-05, adding each source as it starts sending.
-- Built in `../terraform/logging/alerts.tf` (applied and verified live 2026-12-02 with `az` reads: both enabled, the receiver is `azure@arl.psu.edu`, the alert scope is the subscription): the action group, and an Activity Log alert on diagnostic setting deletion in `arlpsu-logarchive`. Email delivery is not yet tested. Settings on other scopes (the tenant, `mg-arlpsu`, other subscriptions) need their own alerts under LOG-04 and LOG-05.
+- Built in `../terraform/logging/alerts.tf` (applied and verified live 2026-12-02 with `az` reads: both enabled, the receiver is `azure@arl.psu.edu`, the alert scope is the subscription): the action group, and an Activity Log alert on diagnostic setting deletion in `arlpsu-logarchive`. Email delivery confirmed by John 2026-12-02 (action group test and an outside message both arrived at `azure@`). Settings on other scopes (the tenant, `mg-arlpsu`, other subscriptions) need their own alerts under LOG-04 and LOG-05.
 - **Verify** that scheduled query alerts v2 work in Azure Government. Send a real test notification (portal, Test action group) before any alert goes live.
 
 ## AWS comparison (read 2026-12-02, account 233818600262)
@@ -94,7 +96,7 @@ The AWS side differs from what earlier notes said.
 
 ## Open items
 
-- IT-232993: `azure@arl.psu.edu` exists (John confirmed the settings). FullAccess for jbt8 and mfw113 for now. Move to a group later. Still to test: an outside message and an Azure Monitor test notification from the action group.
+- IT-232993: `azure@arl.psu.edu` exists (John confirmed the settings). FullAccess for jbt8 and mfw113 for now. Move to a group later. Delivery tested 2026-12-02: the action group test and an outside message both arrived.
 - `aws@arl.psu.edu` has four stale FullAccess grants (crk5070, nag3, ath10, baj10). Confirm they are gone from the directory and remove them (separate ticket).
 - `Billing Code` tag on the resource group and workspace.
 - Gov pricing and measured ingestion volume.
