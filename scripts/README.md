@@ -1,6 +1,6 @@
 # Scripts
 
-Last updated: 2026-11-29
+Last updated: 2026-12-01
 
 PowerShell 7 scripts for operating the cloud environment. Lambda functions are Python and live with the platform they run on (for example `aws/govcloud/monitoring/`).
 
@@ -11,8 +11,9 @@ PowerShell 7 scripts for operating the cloud environment. Lambda functions are P
 | `aws/Add-SesRecipient.ps1` | Creates a recipient email identity in a sending account's SES |
 | `aws/Remove-SesRecipient.ps1` | Deletes a recipient email identity (email addresses only) |
 | `aws/Undo-SesOnboarding.ps1` | Backs out roles, recipients, and optionally the SCP attachment for one account |
+| `azure/Get-AzureRbacState.ps1` | Read-only. Lists Azure role assignments, PIM eligibility, the default management group, and the `AZ-` groups, and flags dangling, standing-user, and expiring items. Exits 1 on any finding |
 
-All support `-WhatIf` and `-Confirm`. They were run live in ARL-ITS-Sandbox on 2026-11-29. The four functions in `common/` (logging, CLI wrapper, member-account sign-in) are shared by all of them.
+The `aws/` scripts support `-WhatIf` and `-Confirm`. They were run live in ARL-ITS-Sandbox on 2026-11-29. The four functions in `common/` (logging, CLI wrapper, member-account sign-in) are shared by all of them.
 
 ## Layout
 

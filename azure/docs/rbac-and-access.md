@@ -17,8 +17,11 @@ Status: PARTLY BUILT. The Owner group and its PIM eligibility work. Everything u
 |---|---|---|---|---|
 | `AZ-ARLPSU-Owner` (54514932-7a0c-4d37-9abc-57b7e40321ce) | Owner | `mg-arlpsu` | Eligible, time bound | 2026-12-01 to 2027-12-01 23:27Z. The tenant's PIM policy does not allow permanent eligibility. Assignment ID a446874c-fb53-4ce5-bd69-3db3705fabe4. Conditions tab: "Allow user to assign all roles" |
 | ss.jbt8 (8f8286f9-8f02-4622-af30-a76bac7064bb) | User Access Administrator | `/` | Standing | Deliberate. See below |
-| 7f35ef5c-41ab-47f5-83ea-619b19316e08 | User Access Administrator | `/` | Standing | Deliberate. Not mapped to a person in this repo. Assumed to be ss.mfw113. **Verify** |
-| ss.jbt8 | Owner | `mg-platform`, `mg-projects`, `mg-decommissioned`, and all five subscriptions | Standing | Left over from the build-out. To be removed. See "Not done yet" |
+| ss.mfw113 (7f35ef5c-41ab-47f5-83ea-619b19316e08) | User Access Administrator | `/` | Standing | Deliberate. Name confirmed by `Get-AzureRbacState.ps1` on 2026-12-01 |
+| ss.mfw113 | Owner | `arl-hub-sub` (aac7a51a-c879-4ea1-b186-ccf3f81cd4a1) | Standing | Legacy. Goes away with the `arl-hub-sub` teardown |
+| ss.jbt8 | Owner | `mg-arlpsu`, `mg-platform`, `mg-projects`, `mg-decommissioned`, and all five subscriptions | Standing | Left over from the build-out. To be removed. See "Not done yet". The `mg-arlpsu` one was found by the verify script on 2026-12-01 and was not recorded before. **Verify** whether it is a direct assignment or a leftover PIM activation before removing |
+
+Run `scripts/azure/Get-AzureRbacState.ps1` to see the live state. It is read-only and exits 1 while any finding exists, so the standing-user and default management group findings are expected until the open items below are done.
 
 Checked 2026-12-01 by listing assignments at every management group and subscription. The activation test passed: ss.jbt8 activated Owner at `mg-arlpsu` through the group (8 hours, 2026-12-01). Not tested: using that Owner activation to do real work.
 
@@ -54,6 +57,54 @@ Held by two users on purpose during the build-out. It lets them grant themselves
 | Kion Azure Billing Source client secret | 2027-12-01 | Rotate in Entra, then update the Kion billing source |
 
 John has an Outlook reminder on 2027-11-17 (one week of lead time) for both. It is on his calendar only. Add a shared reminder.
+
+## How this was built
+
+Commands recovered from the session transcript on 2026-12-01. Bash syntax (Git Bash). The `az rest` calls here are fine for a fixed URL. URLs with `&` or `( )` break in PowerShell and cmd because `az` is a `.cmd` file, so `scripts/azure/Get-AzureRbacState.ps1` uses `Invoke-RestMethod` with a bearer token instead. Sign in first with `az cloud set --name AzureUSGovernment` and `az login`.
+
+Subscriptions (EA enrollment account 414493). Run once per name: `arl-its`, `arlpsu-logarchive`, `arlpsu-network`, `arlpsu-shared`.
+
+```
+az rest --method put --url "https://management.usgovcloudapi.net/providers/Microsoft.Subscription/aliases/<name>?api-version=2021-10-01" --body '{"properties":{"displayName":"<name>","workload":"Production","billingScope":"/providers/Microsoft.Billing/billingAccounts/5373722/enrollmentAccounts/414493"}}'
+```
+
+Management groups:
+
+```
+az account management-group create --name mg-arlpsu --display-name mg-arlpsu --parent a704ffbf-6752-4e15-9863-d25c5b90b2d1
+az account management-group create --name <mg-platform|mg-projects|mg-decommissioned> --display-name <same> --parent mg-arlpsu
+az account management-group subscription add --name <management group> --subscription <subscription id>
+```
+
+If the subscription add says "Subscription not found in the current context", run `az account list --refresh` and retry.
+
+Kion billing role on the enrollment account, and removal of the Planet administrator (billing role assignment `a788f077-a433-4fd2-8dc0-b98a500d4290`):
+
+```
+az rest --method put --url "https://management.usgovcloudapi.net/providers/Microsoft.Billing/billingAccounts/5373722/enrollmentAccounts/414493/billingRoleAssignments/<new guid>?api-version=2019-10-01-preview" --body '{"properties":{"principalId":"2d4d7561-0c4d-4d51-a1d0-1508141b92b4","principalTenantId":"a704ffbf-6752-4e15-9863-d25c5b90b2d1","roleDefinitionId":"/providers/Microsoft.Billing/billingAccounts/5373722/enrollmentAccounts/414493/billingRoleDefinitions/a0bcee42-bf30-4d1b-926a-48d21664ef71"}}'
+az rest --method delete --url "https://management.usgovcloudapi.net/providers/Microsoft.Billing/billingAccounts/5373722/billingRoleAssignments/a788f077-a433-4fd2-8dc0-b98a500d4290?api-version=2019-10-01-preview"
+```
+
+Groups (Graph). Replace `<id>` with the creator's user object ID. `isAssignableToRole` can only be set at creation. The first Owner group was created without it, so it was deleted (soft-deleted for 30 days) and recreated:
+
+```
+az rest --method post --url https://graph.microsoft.us/v1.0/groups --body '{"displayName":"AZ-ARLPSU-Owner","description":"Owner on management group mg-arlpsu and every subscription below it.","mailEnabled":false,"mailNickname":"AZARLPSUOwner","securityEnabled":true,"isAssignableToRole":true,"owners@odata.bind":["https://graph.microsoft.us/v1.0/users/<id>"],"members@odata.bind":["https://graph.microsoft.us/v1.0/users/<id>"]}'
+az rest --method post --url https://graph.microsoft.us/v1.0/groups --body '{"displayName":"AZ-ARLPSU-Reader","description":"Reader on management group mg-arlpsu and every subscription below it.","mailEnabled":false,"mailNickname":"AZARLPSUReader","securityEnabled":true,"owners@odata.bind":["https://graph.microsoft.us/v1.0/users/<id>"]}'
+```
+
+Eligible Owner for the group: portal only. `mg-arlpsu`, Access control (IAM), Add role assignment, Owner, select `AZ-ARLPSU-Owner`, Conditions "Allow user to assign all roles", Assignment type Eligible, time bound one year. A REST version was drafted and never run.
+
+Dangling Owner cleanup. `az role assignment delete --ids` fails at management group scope with MissingSubscription, so use REST:
+
+```
+az rest --method delete --url "https://management.usgovcloudapi.net/providers/Microsoft.Management/managementGroups/a704ffbf-6752-4e15-9863-d25c5b90b2d1/providers/Microsoft.Authorization/roleAssignments/74592110-7e53-4763-9f0f-0c7b569a9fcb?api-version=2022-04-01"
+```
+
+Did not work: the default management group PUT. It returned AuthorizationFailed as ss.jbt8 even with User Access Administrator at `/`. Cause not confirmed. See "Not done yet".
+
+```
+az rest --method put --url "https://management.usgovcloudapi.net/providers/Microsoft.Management/managementGroups/a704ffbf-6752-4e15-9863-d25c5b90b2d1/settings/default?api-version=2021-04-01" --body '{"properties":{"defaultManagementGroup":"/providers/Microsoft.Management/managementGroups/mg-projects"}}'
+```
 
 ## Portal notes
 
