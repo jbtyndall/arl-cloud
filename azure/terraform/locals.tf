@@ -44,6 +44,9 @@ locals {
   active_assignments   = { for key, a in local.group_assignments : key => a if a.type == "active" }
 
   kion_enabled = try(local.config.kion.enabled, false)
+
+  cost_export_enabled      = try(local.config.cost_export.enabled, false)
+  cost_export_reader_group = try(local.config.cost_export.reader_group, null)
 }
 
 resource "terraform_data" "validate_config" {
@@ -71,6 +74,10 @@ resource "terraform_data" "validate_config" {
     precondition {
       condition     = !local.kion_enabled || contains(local.management_group_names, local.config.kion.management_group)
       error_message = "kion.management_group is not in management_groups."
+    }
+    precondition {
+      condition     = !local.cost_export_enabled || local.kion_enabled
+      error_message = "cost_export grants the Kion service principal read access, so kion.enabled must be true."
     }
   }
 }

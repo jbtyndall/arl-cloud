@@ -50,5 +50,21 @@
     "management_group": "mg-projects",
     "secret_valid_hours": 8760,
     "billing_role_definition_id": "a0bcee42-bf30-4d1b-926a-48d21664ef71"
+  },
+  "cost_export": {
+    "enabled": true,
+    "subscription_id": "d7727469-363b-47ba-9cca-f2618b95a18e",
+    "location": "usgovvirginia",
+    "resource_group": "rg-arlpsu-costexport-prod",
+    "storage_account": "starlpsucostexportprod",
+    "container": "costexports",
+    "shared_key_access": true,
+    "reader_group": "AZ-ARLPSU-Owner",
+    "export_name": "arlpsu-ea-amortized-daily",
+    "root_folder": "ea-amortized",
+    "billing_account_scope": "/providers/Microsoft.Billing/billingAccounts/5373722",
+    "export_start_date": "2026-12-03T00:00:00Z",
+    "export_end_date": "2036-12-31T00:00:00Z",
+    "tags": { "Owner": "ss.jbt8", "Application": "Cost exports" }
   }
 }

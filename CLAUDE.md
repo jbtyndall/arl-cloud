@@ -55,6 +55,11 @@ This file holds rules only. Facts about accounts, profiles, IAM Identity Center,
 - Update the relevant doc when cloud changes are made, and keep the "Last updated" date current.
 - Azure work is tracked in `azure/docs/build-checklist.md`. Update it in the same session as any Azure change: status, current state, and next steps. Keep IDs stable and never renumber. Mark Done only after verifying against the live tenant.
 
+## Calendar reminders
+
+- You may create reminders directly in John's Outlook calendar with PowerShell COM (`New-Object -ComObject Outlook.Application`). Use this for expiries and renewals (secrets, PIM eligibility). Put the item, the date it expires, and the doc that explains the fix in the body.
+- Say what you created (subject, date, reminder lead time). This is John's personal calendar, not a shared one, so say when a shared reminder is still needed.
+
 ## Scripts
 
 - Operational scripts are PowerShell 7 in `scripts/`. Lambda functions are Python and live with their platform. Follow the rules in `scripts/README.md`.

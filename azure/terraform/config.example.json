@@ -46,5 +46,21 @@
     "management_group": "mg-projects",
     "secret_valid_hours": 8760,
     "billing_role_definition_id": "a0bcee42-bf30-4d1b-926a-48d21664ef71"
+  },
+  "cost_export": {
+    "enabled": false,
+    "subscription_id": "00000000-0000-0000-0000-000000000000",
+    "location": "usgovvirginia",
+    "resource_group": "rg-example-costexport-prod",
+    "storage_account": "stexamplecostexportprod",
+    "container": "costexports",
+    "shared_key_access": true,
+    "reader_group": "AZ-EXAMPLE-Owner",
+    "export_name": "example-ea-amortized-daily",
+    "root_folder": "ea-amortized",
+    "billing_account_scope": "/providers/Microsoft.Billing/billingAccounts/<billing account>",
+    "export_start_date": "2026-01-01T00:00:00Z",
+    "export_end_date": "2036-12-31T00:00:00Z",
+    "tags": { "Owner": "<owner>", "Application": "Cost exports" }
   }
 }
