@@ -1,0 +1,49 @@
+{
+  "cloud": "usgovernment",
+  "tenant_id": "00000000-0000-0000-0000-000000000000",
+  "provider_subscription_id": null,
+  "billing": {
+    "enrollment_account_scope": "/providers/Microsoft.Billing/billingAccounts/<billing account>/enrollmentAccounts/<enrollment account>"
+  },
+  "management_groups": {
+    "top": "mg-example",
+    "children": ["mg-platform", "mg-projects", "mg-decommissioned"]
+  },
+  "tenant_settings": {
+    "default_management_group": "mg-projects",
+    "require_authorization_for_group_creation": true
+  },
+  "subscriptions": {
+    "example-logarchive": { "management_group": "mg-platform", "workload": "Production", "tags": { "Application": "Logging" } },
+    "example-its": { "management_group": "mg-projects" }
+  },
+  "existing_subscriptions": {
+    "legacy-sub": { "subscription_id": "00000000-0000-0000-0000-000000000000", "management_group": "mg-decommissioned" }
+  },
+  "groups": {
+    "AZ-EXAMPLE-Owner": {
+      "description": "Owner on management group mg-example and every subscription below it.",
+      "role_assignable": true,
+      "owners": ["<user object ID>"],
+      "members": ["<user object ID>"],
+      "assignments": [
+        { "role": "Owner", "management_group": "mg-example", "type": "eligible", "start": "2026-01-01T00:00:00Z", "end": "2026-12-31T00:00:00Z" }
+      ]
+    },
+    "AZ-EXAMPLE-Reader": {
+      "description": "Reader on management group mg-example and every subscription below it.",
+      "role_assignable": false,
+      "owners": ["<user object ID>"],
+      "members": [],
+      "assignments": []
+    }
+  },
+  "kion": {
+    "enabled": true,
+    "app_display_name": "Kion Azure Billing Source",
+    "owners": ["<user object ID>", "<second owner object ID>"],
+    "management_group": "mg-projects",
+    "secret_valid_hours": 8760,
+    "billing_role_definition_id": "a0bcee42-bf30-4d1b-926a-48d21664ef71"
+  }
+}

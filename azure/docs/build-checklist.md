@@ -1,6 +1,6 @@
 # Azure Build Checklist
 
-Last updated: 2026-12-01
+Last updated: 2026-12-02
 
 The one list of what is built, what is open, and what comes next for Azure. Detail lives in the linked docs. Update this file whenever Azure changes, and renumber nothing. A finished item keeps its ID.
 
@@ -85,6 +85,16 @@ Detail: `../../kion/docs/azure-billing-source-setup.md`.
 | LEG-01 | Tear down `arl-hub-sub`, one resource group at a time | Not started | John approves each deletion. Keep the arlex websites |
 | LEG-02 | Remove the leftover assignments on `arl-hub-sub` (two service principals, ss.jbt8 and ss.mfw113 Owner) | Not started | After LEG-01 |
 | LEG-03 | Retire the Planet enrollment account (380748) | Not started | After LEG-01 |
+
+## IAC: Infrastructure as code
+
+Detail: `../terraform/README.md`.
+
+| ID | Item | Status | Notes |
+|---|---|---|---|
+| IAC-01 | Terraform for the foundation (management groups, subscriptions, groups, PIM, tenant settings, Kion), driven by a JSON config | In progress | Written 2026-12-02. `init` and `validate` pass. No plan or apply yet |
+| IAC-02 | Install Terraform, run `init` and `validate`, then `plan` against a test tenant or with imports | In progress | Installed, `init`, `validate`, and a read-only `plan` pass (23 to add, 2026-12-02). Next: imports, then a plan that shows no changes |
+| IAC-03 | Remote state backend with restricted access | Not started | State holds the Kion client secret |
 
 ## NET: Network
 
