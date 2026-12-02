@@ -8,7 +8,8 @@
 
     Flags:
       - DANGLING: an assignment whose principal no longer exists in Entra.
-      - STANDING-USER: Owner or User Access Administrator held directly by a user. Admin access should be
+      - STANDING-USER: Owner or User Access Administrator held directly by a user. A role the user has
+        activated through PIM is logged as ACTIVATED and is not flagged. Admin access should be
         eligible through an AZ- group. User Access Administrator at the root is expected during the build-out.
       - EXPIRING: a PIM eligible assignment that ends within WarnDays.
       - NO-DEFAULT-MG: the default management group is not set, so new subscriptions land at the tenant root.
@@ -204,6 +205,15 @@ foreach ($object in (Invoke-AzureApi -Url "$graph/directoryObjects/getByIds" -Me
     $directory[$object.id] = $object
 }
 
+$activated = @{}
+foreach ($scope in ($scopes | Where-Object Kind -eq 'ManagementGroup' | Where-Object Name -ne 'Tenant Root Group')) {
+    $instances = Invoke-AzureApi -Url "$arm$($scope.Scope)/providers/Microsoft.Authorization/roleAssignmentScheduleInstances?api-version=2020-10-01&`$filter=atScope()"
+    foreach ($instance in ($instances.value | Where-Object { $_.properties.assignmentType -eq 'Activated' })) {
+        $key = "$($instance.properties.principalId)|$(($instance.properties.roleDefinitionId -split '/')[-1])|$($instance.properties.scope)"
+        $activated[$key] = $instance.properties.endDateTime
+    }
+}
+
 foreach ($assignment in ($assignments.Values | Sort-Object { $_.properties.scope })) {
     $principalId = $assignment.properties.principalId
     $roleId = ($assignment.properties.roleDefinitionId -split '/')[-1]
@@ -216,6 +226,9 @@ foreach ($assignment in ($assignments.Values | Sort-Object { $_.properties.scope
 
     if (-not $object) {
         Add-Finding -Flag 'DANGLING' -Detail "$roleName at $scopePath for $principalId. The principal does not exist. Assignment $($assignment.name)"
+    }
+    elseif ($activated.ContainsKey("$principalId|$roleId|$scopePath")) {
+        Write-Log -Level INFO -RunId $runId -Message "ACTIVATED $roleName at $scopePath held by $who through PIM until $($activated["$principalId|$roleId|$scopePath"])"
     }
     elseif ($assignment.properties.principalType -eq 'User' -and $roleId -in @($ownerRoleId, $userAccessAdminRoleId)) {
         Add-Finding -Flag 'STANDING-USER' -Detail "$roleName at $scopePath held directly by $who"

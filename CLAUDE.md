@@ -19,6 +19,13 @@ This file holds rules only. Facts about accounts, profiles, IAM Identity Center,
 - The `aws-mcp` MCP server has failed to connect in past sessions. Fall back to the CLI.
 - Do not change `~/.aws/config` without saying so, and back it up first.
 
+## Azure CLI
+
+- Commands John runs in Git Bash get the first attempt right. Prefix any `az` command whose arguments start with `/` (scopes, resource IDs, `--ids`) with `MSYS_NO_PATHCONV=1`. Git Bash otherwise rewrites the path and the call fails with MissingSubscription.
+- `az role assignment delete` does not find assignments at `/` or at management group scope. Delete by ID with `az rest --method delete ... api-version=2022-04-01`.
+- Give one command per step, with the known fixes already in it. Do not hand John a command you expect to fail and then a fallback.
+- Read-only checks go through `scripts/azure/Get-AzureRbacState.ps1`, not `az rest` with `&` or `( )` in the URL.
+
 ## Cleanup
 
 - Always clean up unused and test resources. When a test ends or a feature is dropped, remove what it created (roles, StackSets, stacks, buckets, configuration changes) in the same session and log the removal. Do not leave idle resources deployed and call it "tracked as an open item".

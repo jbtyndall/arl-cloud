@@ -19,11 +19,12 @@ Status: PARTLY BUILT. The Owner group and its PIM eligibility work. Everything u
 | ss.jbt8 (8f8286f9-8f02-4622-af30-a76bac7064bb) | User Access Administrator | `/` | Standing | Deliberate. See below |
 | ss.mfw113 (7f35ef5c-41ab-47f5-83ea-619b19316e08) | User Access Administrator | `/` | Standing | Deliberate. Name confirmed by `Get-AzureRbacState.ps1` on 2026-12-01 |
 | ss.mfw113 | Owner | `arl-hub-sub` (aac7a51a-c879-4ea1-b186-ccf3f81cd4a1) | Standing | Legacy. Goes away with the `arl-hub-sub` teardown |
-| ss.jbt8 | Owner | `mg-arlpsu`, `mg-platform`, `mg-projects`, `mg-decommissioned`, and all five subscriptions | Standing | Left over from the build-out. To be removed. See "Not done yet". The `mg-arlpsu` one was found by the verify script on 2026-12-01 and was not recorded before. **Verify** whether it is a direct assignment or a leftover PIM activation before removing |
+| ss.jbt8 | Owner | `arl-hub-sub` | Standing | Legacy, created 2025-07-02. Goes away with the `arl-hub-sub` teardown |
+| Kion Azure Billing Source service principal (2d4d7561-0c4d-4d51-a1d0-1508141b92b4) | Owner | `mg-projects` | Standing, direct | Assigned 2026-12-01 (assignment 4bb36334-be64-4da0-82b7-3a1abeb5ff8b). Not tested with a real Kion subscription |
 
-Run `scripts/azure/Get-AzureRbacState.ps1` to see the live state. It is read-only and exits 1 while any finding exists, so the standing-user and default management group findings are expected until the open items below are done.
+Run `scripts/azure/Get-AzureRbacState.ps1` to see the live state. It is read-only and exits 1 while any finding exists. A role activated through PIM is logged as `ACTIVATED` and not flagged. On 2026-12-01 the findings were the two root User Access Administrator entries and the two Owners on `arl-hub-sub`.
 
-Checked 2026-12-01 by listing assignments at every management group and subscription. The activation test passed: ss.jbt8 activated Owner at `mg-arlpsu` through the group (8 hours, 2026-12-01). Not tested: using that Owner activation to do real work.
+Checked 2026-12-01 by listing assignments at every management group and subscription. The activation works for real work: with ss.jbt8's standing Owner assignments removed, the Kion Owner assignment and the removal of seven standing Owner assignments all went through the `AZ-ARLPSU-Owner` activation. The activation lasts 8 hours.
 
 ### User Access Administrator at the tenant root
 
@@ -35,14 +36,15 @@ Held by two users on purpose during the build-out. It lets them grant themselves
 |---|---|---|
 | Owner for service principal e2c51ca6-8efe-46e2-82e8-897e05746e45 at the Tenant Root Group (assignment 74592110-7e53-4763-9f0f-0c7b569a9fcb) | 2026-12-01 | The principal no longer existed in the directory, so nothing could use it, but anyone who recreated the principal would have tenant-wide Owner. Created 2025-01-09 by 7f35ef5c, the same date as the deleted "Kion App Registration" app, so it is probably that app's service principal. **Not confirmed.** |
 | ss.jbt8's direct eligible Owner at `mg-arlpsu` (129fd238-9302-405d-b3de-f038abbc1e08) | 2026-12-01 | Replaced by the group's eligibility |
+| ss.jbt8's standing Owner at `mg-platform`, `mg-projects`, `mg-decommissioned`, and `arlpsu-logarchive`, `arlpsu-network`, `arlpsu-shared`, `arl-its` | 2026-12-01 | Left over from the build-out. The group's activation at `mg-arlpsu` covers them. Removed through that activation |
+| Hierarchy Settings Administrator for ss.jbt8 at `/` (023c2854-7ee4-43b8-80c7-bd037764e3cf) | 2026-12-01 | Temporary, for the tenant settings change |
 
 ## Not done yet
 
 | Item | Detail |
 |---|---|
-| Remove ss.jbt8's standing Owner | On `mg-platform`, `mg-projects`, `mg-decommissioned`, and the five subscriptions. The group's Owner at `mg-arlpsu` covers them once activated. Remove after one real piece of work is done through an activation |
 | Reader group | Assign Reader to `AZ-ARLPSU-Reader` at `mg-arlpsu`. First test that a Reader-only account can query Log Analytics. If not, the log readers need `Log Analytics Reader` as well |
-| Kion's Azure RBAC | Assign Kion's service principal (2d4d7561-0c4d-4d51-a1d0-1508141b92b4) Owner on `mg-projects`, directly, before the first Kion subscription. Kion's documentation says the service needs the owner role on the management group it manages. Whether Kion makes Entra groups or assigns users is undocumented. Test with `arl-its-testproject` |
+| Test Kion's Azure RBAC | The Owner assignment on `mg-projects` is in place. Whether Kion makes Entra groups or assigns users is undocumented. Test with `arl-its-testproject` |
 | Splunk and Cortex | Direct role assignments to their service principals, not groups. Not designed. Cortex is not mentioned elsewhere in this repo |
 | Log tamper protection | Locked storage immutability (compliance mode, `allowProtectedAppendWrites`), `allowSharedKeyAccess` off, and a CanNotDelete lock on `arlpsu-logarchive`. AWS CloudTrail uses Object Lock COMPLIANCE for 365 days |
 | Per-subscription groups | Deferred until someone needs different access on one subscription. Name them `AZ-<Subscription>-<Role>` (see the naming doc) |

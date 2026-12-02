@@ -81,7 +81,7 @@ The Add Billing Source form asks for a file type, FOCUS, Azure Billing Export, o
 
 Kion also needs Azure RBAC to manage subscriptions it creates. Kion's documentation says its service needs the Owner role on the management group it manages. For ARL that is `mg-projects`, not `mg-arlpsu`, so Kion has no rights on the platform subscriptions.
 
-- Assign the Kion service principal (2d4d7561-0c4d-4d51-a1d0-1508141b92b4) Owner on `mg-projects`, directly and not through a group. Not done yet. Do it before the first Kion subscription.
+- Assign the Kion service principal (2d4d7561-0c4d-4d51-a1d0-1508141b92b4) Owner on `mg-projects`, directly and not through a group. Done 2026-12-01 (assignment 4bb36334-be64-4da0-82b7-3a1abeb5ff8b). Not tested with a real Kion subscription.
 - Whether Kion creates Entra groups or assigns roles to users is not documented. Test it with a cloud access role on `arl-its-testproject`. Group naming is in `../../docs/tagging-and-naming.md`.
 - Other RBAC is in `../../azure/docs/rbac-and-access.md`.
 
