@@ -1,8 +1,8 @@
 # Kion: Azure Billing Source Setup
 
-Last updated: 2026-12-01
+Last updated: 2026-12-02
 
-Status: PLAN. Nothing below has been created in Azure or Kion. Items marked **Verify** were not confirmed against Kion or Azure Government documentation.
+Status: The Azure side is built (app, service principal, secret, billing role, Owner on `mg-projects`), by Terraform on 2026-12-02. Nothing is connected in Kion yet. Items marked **Verify** were not confirmed against Kion or Azure Government documentation.
 
 Source: Kion support article "Enabling Azure account creation" (https://support.kion.io/articles/7842640412-enabling-azure-account-creation). It covers EA only partly and says nothing about Azure Government, app registration API permissions, or client secret guidance.
 
@@ -49,13 +49,13 @@ Record after creation (never the secret itself):
 
 | Item | Value |
 |---|---|
-| App registration | Kion Azure Billing Source, created 2026-12-01 by ss.jbt8. Single tenant, no redirect URI |
-| Application (client) ID | 37be0e26-0d09-497d-b178-5b2ae363c03c |
-| App registration object ID | 6a11f53d-f646-473b-88cb-dfd629a9e65e |
-| Service principal object ID (Enterprise application, "Managed application in local directory") | 2d4d7561-0c4d-4d51-a1d0-1508141b92b4 |
+| App registration | Kion Azure Billing Source, created 2026-12-02 by Terraform (`azure/terraform/kion.tf`). Single tenant, no redirect URI. It replaced the hand-built app from 2026-12-01 (client ID 37be0e26), which was deleted |
+| Application (client) ID | 932fa6ce-4e3e-45a1-8d73-fb4dc2e12da5 |
+| App registration object ID | 6e88d234-f51c-4fff-ae2f-5214194ce525 |
+| Service principal object ID (Enterprise application, "Managed application in local directory") | 6e209841-91ba-49c1-a7eb-a89bd5550ac7 |
 | Owners | ss.jbt8. A second owner is still needed |
-| Secret created / expires | Secret "Kion billing source" created 2026-12-01, expires 2027-12-01 (12 months). Rotate before expiry |
-| Billing role assigned | 2026-12-01 by ss.jbt8. Assignment ID 42edf156-ab4c-4050-8b35-ad1cd77b9f3c, Enrollment account subscription creator on enrollment account 414493. Verified by listing the assignments afterward. Not yet tested by creating a subscription |
+| Secret created / expires | Created 2026-12-02 by Terraform, valid 8760 hours (12 months). Read it with `terraform output -raw kion_client_secret` from `azure/terraform`. It is also in the Terraform state file. Rotate before it expires |
+| Billing role assigned | 2026-12-02 by Terraform. Assignment ID b527b79d-b0ed-5e4f-98ee-a26e90aae22b, Enrollment account subscription creator on enrollment account 414493. Verified 2026-12-02 by listing the assignments. Not yet tested by creating a subscription |
 
 ## Billing role for subscription creation
 
@@ -81,7 +81,7 @@ The Add Billing Source form asks for a file type, FOCUS, Azure Billing Export, o
 
 Kion also needs Azure RBAC to manage subscriptions it creates. Kion's documentation says its service needs the Owner role on the management group it manages. For ARL that is `mg-projects`, not `mg-arlpsu`, so Kion has no rights on the platform subscriptions.
 
-- Assign the Kion service principal (2d4d7561-0c4d-4d51-a1d0-1508141b92b4) Owner on `mg-projects`, directly and not through a group. Done 2026-12-01 (assignment 4bb36334-be64-4da0-82b7-3a1abeb5ff8b). Not tested with a real Kion subscription.
+- Assign the Kion service principal (6e209841-91ba-49c1-a7eb-a89bd5550ac7) Owner on `mg-projects`, directly and not through a group. Done 2026-12-02 by Terraform (assignment d82fa40f-594f-49aa-66bb-0bc16033f385). Verified by `Get-AzureRbacState.ps1`. Not tested with a real Kion subscription.
 - Whether Kion creates Entra groups or assigns roles to users is not documented. Test it with a cloud access role on `arl-its-testproject`. Group naming is in `../../docs/tagging-and-naming.md`.
 - Other RBAC is in `../../azure/docs/rbac-and-access.md`.
 

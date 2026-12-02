@@ -1,6 +1,6 @@
 # Azure Tenant and Subscriptions
 
-Last updated: 2026-12-01
+Last updated: 2026-12-02
 
 ## Tenant
 
@@ -67,7 +67,7 @@ Access to the management groups is in `rbac-and-access.md`. Two users hold User 
 | Enrollment administrators | ss.jbt8, ss.mfw113 |
 | Enrollment accounts (can create subscriptions) | ss.jbt8 (414493, added and activated 2026-12-01), ss.mfw113 (388908), Rocco.Cuffari (380748, Planet, to retire once arl-hub-sub is gone) |
 | Removed 2026-12-01 | Enrollment administrator role for scarr@go-planet.com (Planet). He held no enrollment account, Azure RBAC, or Entra user in this tenant |
-| Kion | Service principal 2d4d7561-0c4d-4d51-a1d0-1508141b92b4 holds Enrollment account subscription creator on 414493. See the Kion doc |
+| Kion | Service principal 6e209841-91ba-49c1-a7eb-a89bd5550ac7 holds Enrollment account subscription creator on 414493. See the Kion doc |
 
 ## Kion
 

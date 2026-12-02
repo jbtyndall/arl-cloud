@@ -19,6 +19,12 @@ resource "azurerm_pim_eligible_role_assignment" "this" {
       end_date_time = each.value.end
     }
   }
+
+  lifecycle {
+    # The live assignment was made in the portal with a different justification and a start time the API rewrites.
+    # Either one would force a replacement, which would delete the working Owner eligibility.
+    ignore_changes = [justification, schedule[0].start_date_time]
+  }
 }
 
 resource "azurerm_role_assignment" "active" {

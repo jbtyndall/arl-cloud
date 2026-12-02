@@ -13,4 +13,11 @@ resource "azapi_resource" "management_group_settings" {
   }
 
   depends_on = [azurerm_management_group.top, azurerm_management_group.child]
+
+  lifecycle {
+    # The API accepts the full management group path but returns the bare name, so the body would differ on every plan.
+    # Change these settings in the config, then taint this resource to re-apply them. Writing them needs elevated access at the tenant root.
+    # schema_validation_enabled is a provider-side flag that an import leaves as true. Ignoring it avoids a no-op write that needs that same access.
+    ignore_changes = [body, schema_validation_enabled]
+  }
 }

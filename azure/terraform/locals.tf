@@ -7,6 +7,8 @@ locals {
 
   tenant_root_management_group_id = "/providers/Microsoft.Management/managementGroups/${local.config.tenant_id}"
 
+  management_group_scope_paths = { for name in local.management_group_names : name => "/providers/Microsoft.Management/managementGroups/${name}" }
+
   top_management_group    = local.config.management_groups.top
   child_management_groups = toset(local.config.management_groups.children)
   management_group_names  = concat([local.top_management_group], tolist(local.config.management_groups.children))

@@ -1,6 +1,6 @@
 # Azure RBAC and Access
 
-Last updated: 2026-12-01
+Last updated: 2026-12-02
 
 Status: PARTLY BUILT. The Owner group and its PIM eligibility work. Everything under "Not done yet" is still open. Group naming is in `../../docs/tagging-and-naming.md`. Groups and management groups are in `naming-and-tagging.md`.
 
@@ -20,7 +20,7 @@ Status: PARTLY BUILT. The Owner group and its PIM eligibility work. Everything u
 | ss.mfw113 (7f35ef5c-41ab-47f5-83ea-619b19316e08) | User Access Administrator | `/` | Standing | Deliberate. Name confirmed by `Get-AzureRbacState.ps1` on 2026-12-01 |
 | ss.mfw113 | Owner | `arl-hub-sub` (aac7a51a-c879-4ea1-b186-ccf3f81cd4a1) | Standing | Legacy. Goes away with the `arl-hub-sub` teardown |
 | ss.jbt8 | Owner | `arl-hub-sub` | Standing | Legacy, created 2025-07-02. Goes away with the `arl-hub-sub` teardown |
-| Kion Azure Billing Source service principal (2d4d7561-0c4d-4d51-a1d0-1508141b92b4) | Owner | `mg-projects` | Standing, direct | Assigned 2026-12-01 (assignment 4bb36334-be64-4da0-82b7-3a1abeb5ff8b). Not tested with a real Kion subscription |
+| Kion Azure Billing Source service principal (6e209841-91ba-49c1-a7eb-a89bd5550ac7) | Owner | `mg-projects` | Standing, direct | Assigned 2026-12-02 by Terraform (assignment d82fa40f-594f-49aa-66bb-0bc16033f385), replacing the hand-built one from 2026-12-01. Not tested with a real Kion subscription |
 
 Run `scripts/azure/Get-AzureRbacState.ps1` to see the live state. It is read-only and exits 1 while any finding exists. A role activated through PIM is logged as `ACTIVATED` and not flagged. On 2026-12-01 the findings were the two root User Access Administrator entries and the two Owners on `arl-hub-sub`.
 
@@ -82,7 +82,7 @@ If the subscription add says "Subscription not found in the current context", ru
 Kion billing role on the enrollment account, and removal of the Planet administrator (billing role assignment `a788f077-a433-4fd2-8dc0-b98a500d4290`):
 
 ```
-az rest --method put --url "https://management.usgovcloudapi.net/providers/Microsoft.Billing/billingAccounts/5373722/enrollmentAccounts/414493/billingRoleAssignments/<new guid>?api-version=2019-10-01-preview" --body '{"properties":{"principalId":"2d4d7561-0c4d-4d51-a1d0-1508141b92b4","principalTenantId":"a704ffbf-6752-4e15-9863-d25c5b90b2d1","roleDefinitionId":"/providers/Microsoft.Billing/billingAccounts/5373722/enrollmentAccounts/414493/billingRoleDefinitions/a0bcee42-bf30-4d1b-926a-48d21664ef71"}}'
+az rest --method put --url "https://management.usgovcloudapi.net/providers/Microsoft.Billing/billingAccounts/5373722/enrollmentAccounts/414493/billingRoleAssignments/<new guid>?api-version=2019-10-01-preview" --body '{"properties":{"principalId":"<service principal object id>","principalTenantId":"a704ffbf-6752-4e15-9863-d25c5b90b2d1","roleDefinitionId":"/providers/Microsoft.Billing/billingAccounts/5373722/enrollmentAccounts/414493/billingRoleDefinitions/a0bcee42-bf30-4d1b-926a-48d21664ef71"}}'
 az rest --method delete --url "https://management.usgovcloudapi.net/providers/Microsoft.Billing/billingAccounts/5373722/billingRoleAssignments/a788f077-a433-4fd2-8dc0-b98a500d4290?api-version=2019-10-01-preview"
 ```
 
