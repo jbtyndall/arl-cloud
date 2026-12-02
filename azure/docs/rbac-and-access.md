@@ -28,7 +28,12 @@ Checked 2026-12-01 by listing assignments at every management group and subscrip
 
 ### User Access Administrator at the tenant root
 
-Held by two users on purpose during the build-out. It lets them grant themselves any role. Remove both once the build-out is done and the groups hold everything. Trigger: the default management group is set, Kion is connected, and the standing Owner assignments are gone.
+Held by two users on purpose during the build-out. It lets them grant themselves any role, at any scope, with no PIM, approval, or expiry. Remove both now (IAM-06). The earlier trigger (after KION-02) ties the removal to a NETM ticket for no reason. Nothing needs it standing:
+
+- Any Global Administrator can get User Access Administrator at `/` when needed: activate Global Administrator in PIM, then Entra ID, Properties, "Access management for Azure resources", Yes. That creates the root assignment. Set it back to No when done, which removes it. Entra logs both changes in the audit log.
+- Day-to-day work at `mg-arlpsu` and below already goes through the `AZ-ARLPSU-Owner` activation.
+
+After removal, the audit script should report only the two `arl-hub-sub` Owners.
 
 ### Removed
 
@@ -39,12 +44,37 @@ Held by two users on purpose during the build-out. It lets them grant themselves
 | ss.jbt8's standing Owner at `mg-platform`, `mg-projects`, `mg-decommissioned`, and `arlpsu-logarchive`, `arlpsu-network`, `arlpsu-shared`, `arl-its` | 2026-12-01 | Left over from the build-out. The group's activation at `mg-arlpsu` covers them. Removed through that activation |
 | Hierarchy Settings Administrator for ss.jbt8 at `/` (023c2854-7ee4-43b8-80c7-bd037764e3cf) | 2026-12-01 | Temporary, for the tenant settings change |
 
+## PIM settings for Owner at `mg-arlpsu`
+
+Not yet recorded. Read them in PIM, Azure resources, `mg-arlpsu`, Settings, Owner, and record them here (IAM-10). Target:
+
+| Setting | Target | Why |
+|---|---|---|
+| Activation maximum | 4 hours | Matches the AWS SSO session. 8 hours of Owner on everything is more than a work block needs |
+| Require MFA on activation | On | |
+| Require justification | On | The justification lands in the Entra audit log |
+| Require approval | On, approvers are the other members of the group | With only ss.jbt8 in the group today, this waits on a second member (IAM-12). Self-approval is not allowed |
+| Notify on activation | A team mailbox, not a person | Someone besides the activator should know Owner went live |
+| Assignment condition | Restrict the roles Owner can grant: block Owner, User Access Administrator, and Role Based Access Control Administrator | Today the condition is "Allow user to assign all roles". Granting those three should be rare and go through Global Administrator elevation, which is logged |
+
+**Verify** that the restricted condition still lets the group do everything Terraform does, in particular the Kion Owner assignment on `mg-projects`. If it blocks that, Owner grants go through the elevation path above.
+
+## People
+
+Only ss.jbt8 is in `AZ-ARLPSU-Owner`, owns the Kion app, holds the enrollment account behind every subscription, and appears in the `Owner` tag. The SysAdmin team, who will operate this, has no Azure access. Fix, tracked as IAM-12, KION-03, and IAM-04:
+
+- Add ss.mfw113 to `AZ-ARLPSU-Owner` after the P2 check (IAM-05). That also makes PIM approval possible.
+- Add a second owner to the Kion app.
+- Put the SysAdmins in `AZ-ARLPSU-Reader`.
+- Tag subscriptions with the owning team, not a person (IAC-04).
+- Membership is ignored by Terraform (`ignore_changes = [owners, members]`), so nothing reviews it. Set up an Entra access review for `AZ-ARLPSU-Owner`, quarterly (IAM-13). **Verify** that the tenant's licenses include access reviews.
+
 ## Not done yet
 
 | Item | Detail |
 |---|---|
 | Reader group | Assign Reader to `AZ-ARLPSU-Reader` at `mg-arlpsu`. First test that a Reader-only account can query Log Analytics. If not, the log readers need `Log Analytics Reader` as well |
-| Test Kion's Azure RBAC | The Owner assignment on `mg-projects` is in place. Whether Kion makes Entra groups or assigns users is undocumented. Test with `arl-its-testproject` |
+| Test Kion's Azure RBAC | The Owner assignment on `mg-projects` is in place. Whether Kion makes Entra groups or assigns users is undocumented. Test with `arl-its-testproject`. The project role (`ARL-ProjectAdmin`) is designed in `guardrails-and-project-roles.md` |
 | Splunk and Cortex | Direct role assignments to their service principals, not groups. Not designed. Cortex is not mentioned elsewhere in this repo |
 | Log tamper protection | Locked storage immutability (compliance mode, `allowProtectedAppendWrites`), `allowSharedKeyAccess` off, and a CanNotDelete lock on `arlpsu-logarchive`. AWS CloudTrail uses Object Lock COMPLIANCE for 365 days |
 | Per-subscription groups | Deferred until someone needs different access on one subscription. Name them `AZ-<Subscription>-<Role>` (see the naming doc) |
@@ -112,4 +142,4 @@ az rest --method put --url "https://management.usgovcloudapi.net/providers/Micro
 ## Portal notes
 
 - On 2026-12-01 the Management groups drilldown blade (`ManagmentGroupDrilldownMenuBlade`) failed with "Error displaying your content" once. The role assignment screens worked from the same page afterward. Cause unknown.
-- The Conditions tab appears when assigning Owner. Pick "Allow user to assign all roles" so the group's Owner is not restricted.
+- The Conditions tab appears when assigning Owner. "Allow user to assign all roles" was picked on 2026-12-01. IAM-10 changes it to restrict Owner, User Access Administrator, and Role Based Access Control Administrator.

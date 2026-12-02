@@ -14,24 +14,35 @@ Run `scripts/azure/Get-AzureRbacState.ps1` to check the RBAC state (read-only).
 - Access runs through `AZ-ARLPSU-Owner` with PIM. Activation was used for real work and works. ss.jbt8's standing Owner assignments are removed.
 - The default management group is `mg-projects`. Management group creation needs write permission.
 - Terraform (`../terraform/`) now manages the foundation. It imported the existing management groups, subscriptions, placements, groups, PIM eligibility, and tenant settings, then built a new Kion app, service principal, secret, billing role, and Owner on `mg-projects`. The hand-built Kion app was deleted. `terraform plan` reports no changes.
-- Kion has the billing role and Owner on `mg-projects`, both verified live. Kion itself is not connected to Azure yet. Read the new secret with `terraform output -raw kion_client_secret` in `azure/terraform`.
+- Kion has the billing role and Owner on `mg-projects`, both verified live. Kion's Test Tenant Connection passed on 2026-12-02. The cost export and its storage are built and a file has landed (KION-06). Kion's Test Billing Connection fails because an AWS-side egress firewall drops the storage hostname (and the Azure Government Resource Manager and Graph hostnames), so the billing export step waits on a NETM firewall allow. Read the secret with `terraform output -raw kion_client_secret` in `azure/terraform`.
 - Terraform state is remote (IAC-03), in `starlpsutfstateprod` in `arlpsu-shared`, with Entra-only access for `AZ-ARLPSU-Owner`. It holds the Kion secret. The local state files are deleted. The endpoint is public until IAC-06. New subscriptions need resource providers registered before first use, and the backend script registers `Microsoft.Storage`.
 - Kion app client ID `932fa6ce-4e3e-45a1-8d73-fb4dc2e12da5`, service principal object ID `6e209841-91ba-49c1-a7eb-a89bd5550ac7`. The billing role is on enrollment account 414493.
 - Run Terraform from `azure/terraform`: `terraform init "-backend-config=backend.hcl"`, then `terraform plan -var config_file=arlpsu.config.json -no-color`. It needs PIM Owner active. `plan` reports no changes as of 2026-12-02.
 - The audit script reports 4 findings, all expected: two root User Access Administrator entries and two Owners on `arl-hub-sub`.
-- Nothing is built for logging, networking, or policy. `arl-hub-sub` still holds the old experimental network.
+- Nothing is built for logging, networking, policy, or Defender. `arl-hub-sub` still holds the old experimental network, the Entra audit log workspaces, and the only policy assignment (NIST 800-171, subscription scope).
+- `arl-its` is empty and will be replaced by a Kion-created `arl-its-infrastructure` (TEN-10). The Terraform provider still points at it (IAC-07).
 
 ## Next steps, in order
 
-1. KION-01: Connect the Azure billing source in Kion with the new client ID and secret.
-2. KION-02: Test with `arl-its-testproject`.
-3. LEG-01: Tear down `arl-hub-sub`, one resource group at a time. Keep the arlex websites.
-4. IAM-04: Test whether a Reader-only account can query Log Analytics, then assign the Reader group.
-5. LOG-01: Build the log workspace and tamper protection in `arlpsu-logarchive`.
+Reordered 2026-12-02 after an architecture review. Guardrails, logging, and Defender come before Kion creates any subscription, because Kion's Owner on `mg-projects` would otherwise vend subscriptions with no policy and no audit trail. `arl-hub-sub` teardown is last because it holds the Entra audit log workspaces and the only compliance policy in the tenant. Detail for the new items is in `guardrails-and-project-roles.md`.
 
-Also open, no order yet: IAC-04 (tag cleanup), IAC-05 (`end_date_relative` warning), IAC-06 (private endpoint for the state account, after the network build), KION-03 to KION-05.
+Running in parallel, not blocking: KION-06 and KION-01 wait on NETM ticket IT-232957 (the Kion host at 10.251.255.40 needs `starlpsucostexportprod.blob.core.usgovcloudapi.net`, `management.usgovcloudapi.net`, and `graph.microsoft.us` on 443). Retry Test Billing Connection when it closes. The Azure side is done.
 
-KION-01 steps: John runs `terraform output -raw kion_client_secret` himself. Tenant ID is `a704ffbf-6752-4e15-9863-d25c5b90b2d1`, the client ID is above, and the EA is billing account 5373722. The field list and UI steps are in `../../kion/docs/azure-billing-source-setup.md`. Read that doc for what the Kion form asks for.
+1. Quick access fixes, no dependencies: IAM-06 (remove both root User Access Administrator entries now), IAC-07 (move the Terraform provider subscription off `arl-its`), IAM-10 (record and tighten the Owner PIM settings), and IAM-11 (second break-glass account).
+2. NET-01: Network design decisions. Next conversation. Also settles the POL-04 to POL-07 inputs, Private DNS, and who vends project VNets.
+3. DEF-01 and DEF-02: Defender for Cloud. Conversation after the network.
+4. LOG-01, LOG-02, LOG-04, LOG-05, LOG-06: Workspace and tamper protection in `arlpsu-logarchive`, Entra sign-in and audit logs moved off `arl-hub-sub`, the Activity Log policy, and retention.
+5. POL-01 to POL-11: Policy baseline at `mg-arlpsu`, including the NIST 800-171 initiative moved off `arl-hub-sub`.
+6. KION-07: Build `ARL-ProjectAdmin` and wire it to the Kion `ProjectAdmin` cloud access role.
+7. KION-02: Test with `arl-its-testproject`. Confirm the policies and project role apply.
+8. TEN-10: Kion creates `arl-its-infrastructure`, then retire `arl-its`.
+9. IAM-04 and IAM-12: Reader group for the SysAdmins, and a second Owner.
+10. NET-04 onward: Build the network.
+11. LEG-01 to LEG-03: Tear down `arl-hub-sub`, last. Keep the arlex websites.
+
+Also open, no order yet: IAC-04 (tag cleanup), IAC-05 (`end_date_relative` warning), IAC-06 (private endpoint for the state account, after the network build), IAC-08 (split state per area), KION-03 to KION-05, KION-08, LOG-07, TEN-07, TEN-11, TEN-12, IAM-13, BUD-01.
+
+KION-01 status: Test Tenant Connection passed. The Azure Billing Export screen asks for a storage primary endpoint, container, and prefix, and has no credential fields. Those come from KION-06. Test Billing Connection currently fails on the network path (see KION-06). Field values and UI steps are in `../../kion/docs/azure-billing-source-setup.md`.
 
 ## IAM: Identity and access
 
@@ -44,10 +55,14 @@ Detail: `rbac-and-access.md`.
 | IAM-03 | Remove the dangling tenant-root Owner | Done | |
 | IAM-04 | Assign Reader to `AZ-ARLPSU-Reader` at `mg-arlpsu` | Not started | First test that Reader can query Log Analytics. If not, add `Log Analytics Reader` |
 | IAM-05 | Verify `AAD_PREMIUM_P2` for each person added to the Owner group | Not started | Only ss.jbt8 is confirmed |
-| IAM-06 | Remove both root User Access Administrator entries | Blocked | After Kion is connected and tested (KION-02) |
+| IAM-06 | Remove both root User Access Administrator entries | Not started | Unblocked 2026-12-02: no longer waits on KION-02. Global Administrator elevation covers the rare need. Steps in `rbac-and-access.md` |
 | IAM-07 | Renew the Owner eligibility before 2027-12-01 23:27Z | Not started | Shared reminder not set. Outlook only, on John's calendar |
 | IAM-08 | Splunk and Cortex role assignments | Not started | Direct assignments to service principals. Not designed |
 | IAM-09 | Per-subscription groups | Not started | Only when someone needs different access on one subscription |
+| IAM-10 | Record and tighten the PIM settings for Owner at `mg-arlpsu`: 4-hour max, MFA, justification, approval, notification to a team mailbox, and a condition that blocks granting Owner, User Access Administrator, and Role Based Access Control Administrator | Not started | Targets in `rbac-and-access.md`. Approval needs IAM-12 first |
+| IAM-11 | Second break-glass account, excluded from Conditional Access, with a sign-in alert | Not started | The alert needs LOG-04 |
+| IAM-12 | Second member of `AZ-ARLPSU-Owner` (ss.mfw113) | Not started | After IAM-05 confirms P2 |
+| IAM-13 | Quarterly Entra access review on `AZ-ARLPSU-Owner` | Not started | Terraform ignores membership, so nothing else reviews it. **Verify** licensing |
 
 ## TEN: Tenant, billing, and structure
 
@@ -60,10 +75,13 @@ Detail: `tenant-and-subscriptions.md`, `naming-and-tagging.md`.
 | TEN-03 | Management group tree and subscription placement | Done | Verified by the audit script |
 | TEN-04 | Default management group `mg-projects` | Done | Verified by the audit script and the settings API |
 | TEN-05 | Require write permission to create management groups | Done | Verified by the settings API |
-| TEN-06 | Azure Policy guardrails (SCP equivalent) | Not started | Same as NET-08 |
-| TEN-07 | Confirm whether the environment is CUI-bearing | Not started | Azure Government is assumed |
+| TEN-06 | Azure Policy guardrails (SCP equivalent) | Not started | Split into POL-01 to POL-11. Same as NET-08 |
+| TEN-07 | Confirm whether the environment is CUI-bearing | Not started | Azure Government is assumed. Decides whether POL-02 moves from audit to enforcement |
 | TEN-08 | List the `ss.` accounts and who holds each | Not started | |
 | TEN-09 | Map `7f35ef5c` to a person | Done | ss.mfw113, confirmed by the audit script |
+| TEN-10 | Replace `arl-its` with Kion-created `arl-its-infrastructure` | Not started | Decided 2026-12-02. `arl-its` is empty (checked 2026-12-02). After IAC-07 and KION-02. Steps in `tenant-and-subscriptions.md` |
+| TEN-11 | Ask Penn State procurement whether the EA (ends 2027-12-31) renews as an EA or moves to a Microsoft Customer Agreement | Not started | MCA changes the billing scopes Kion, Terraform, and the cost export use |
+| TEN-12 | Confirm enrollment 5373722 holds only ARL subscriptions | Not started | Kion ingests the whole billing account |
 
 ## KION: Kion integration
 
@@ -72,25 +90,32 @@ Detail: `../../kion/docs/azure-billing-source-setup.md`.
 | ID | Item | Status | Notes |
 |---|---|---|---|
 | KION-00 | Kion service principal: billing role and Owner on `mg-projects` | Done | Rebuilt by Terraform 2026-12-02. Owner verified by the audit script, billing role verified by listing the enrollment account assignments. Not tested with a real Kion subscription |
-| KION-01 | Connect the Azure billing source in Kion | Not started | New client ID 932fa6ce. The secret expires 8760 hours after 2026-12-02. Put the date on a shared calendar |
+| KION-01 | Connect the Azure billing source in Kion | In progress | Test Tenant Connection passed 2026-12-02. The billing export step (Test Billing Connection) waits on KION-06. The secret expires 8760 hours after 2026-12-02. Outlook reminder set on John's calendar for 2027-11-02. A shared calendar item is still needed |
 | KION-02 | Test with `arl-its-testproject` | Not started | Finds out whether Kion makes Entra groups or assigns users. Also check whether the new subscription has resource providers registered. `arlpsu-shared` had `Microsoft.Storage` unregistered, which surfaced as `SubscriptionNotFound`. See the Terraform README troubleshooting |
 | KION-03 | Second owner on the Kion app registration | Not started | Add the object ID to `kion.owners` in the config, then apply |
 | KION-04 | Kion subscription naming template matches the standard | Not started | See `../../docs/tagging-and-naming.md` |
 | KION-05 | Confirm what tags Kion applies to subscriptions | Not started | |
+| KION-06 | Azure Billing Export for Kion: storage account, daily AmortizedCost export, Kion read role | In progress | Applied 2026-12-02 from `../terraform/cost-export.tf`. Verified live: export `arlpsu-ea-amortized-daily` is Active, daily, AmortizedCost, next run 2026-12-02 22:00Z. Storage `starlpsucostexportprod` in `arlpsu-shared` has Kion's Storage Blob Data Reader on the container, and `plan` shows no changes. A manual run wrote a manifest and a 424 KB CSV to the container (listed 2026-12-02 through the `AZ-ARLPSU-Owner` reader role). Test Billing Connection failed 2026-12-02 with "something was wrong with the http request or response". From the Kion host (10.251.255.40, account 301228987260, ARL-ITS-KION), `curl` to the storage endpoint connects on 443, sends the Client Hello, and is reset before any ServerHello. `management.usgovcloudapi.net` and `graph.microsoft.us` fail the same way. `login.microsoftonline.us` works (HTTP 302), most likely through the existing M365 Government firewall rule. Test Tenant Connection passed anyway, so it probably only needs the token endpoint, or Kion's own traffic takes a different path than the shell (not verified). The same request from John's machine gets a normal Azure response, and the account has no network rules. Cause is an egress firewall dropping the hostname, not yet confirmed with the firewall owners. Needs outbound 443 from the Kion host to `starlpsucostexportprod.blob.core.usgovcloudapi.net`, `management.usgovcloudapi.net`, and `graph.microsoft.us`. The last two matter for KION-02 (subscription creation, role assignment, groups). NETM ticket IT-232957 submitted 2026-12-02, waiting on NETM. It asks for the whole Kion VPC CIDR (10.251.255.0/24, because instance IPs change) as the source. The VPC name and CIDR must be read off the console first: `aws-ip-allocations.md` lists `its-cloudtamer-vpc` as 10.251.250.0/24 and the 10.251.255.0/24 range as "ITS Kion VPC". Destinations are named exactly, no wildcards, to avoid an exfiltration path to arbitrary Azure Government storage. After that, the Storage Prefix (`ea-amortized` or `ea-amortized/arlpsu-ea-amortized-daily`) and whether the Kion role is enough to read are still not verified. Shared key access is on, a documented exception (Terraform README Risks) |
+| KION-07 | Build the `ARL-ProjectAdmin` custom role in Terraform and use it for the Kion `ProjectAdmin` cloud access role | Not started | Mirrors AWS `CT-ProjectAdmin`. Design in `guardrails-and-project-roles.md`. Before KION-02 |
+| KION-08 | Harden the Kion service principal: workload identity Conditional Access to Kion's egress addresses, a certificate instead of a secret if Kion supports it, and a sign-in alert | Not started | **Verify** licensing and Kion support |
 
 ## LOG: Logging
 
 | ID | Item | Status | Notes |
 |---|---|---|---|
-| LOG-01 | Log workspace in `arlpsu-logarchive` | Not started | |
+| LOG-01 | Log workspace in `arlpsu-logarchive` | Not started | Central Log Analytics workspace for the Activity Log, Entra, and Defender |
 | LOG-02 | Tamper protection: locked storage immutability, shared key access off, CanNotDelete lock | Not started | AWS uses Object Lock COMPLIANCE for 365 days |
 | LOG-03 | Splunk and Cortex ingest design | Not started | Cortex is not mentioned elsewhere in this repo |
+| LOG-04 | Entra diagnostic settings (sign-in, audit, service principal sign-in, and risk logs if licensed) to the new workspace and archive storage | Not started | Today they go to workspaces in `arl-hub-sub`. Must move before LEG-01 |
+| LOG-05 | Activity Log diagnostic setting on every subscription by policy (DeployIfNotExists), plus a diagnostic setting on `mg-arlpsu` | Not started | The org trail equivalent. Same as POL-10. Before KION-02 |
+| LOG-06 | Decide log retention | Not started | AWS keeps 365 days in Object Lock. 800-171 3.3.1 needs a defined, defensible period |
+| LOG-07 | Alerts on role assignment changes at `mg-arlpsu`, policy assignment and exemption changes, PIM activations, and break-glass sign-ins | Not started | After LOG-04 and LOG-05 |
 
 ## LEG: Legacy `arl-hub-sub`
 
 | ID | Item | Status | Notes |
 |---|---|---|---|
-| LEG-01 | Tear down `arl-hub-sub`, one resource group at a time | Not started | John approves each deletion. Keep the arlex websites |
+| LEG-01 | Tear down `arl-hub-sub`, one resource group at a time | Not started | Last. John approves each deletion. Keep the arlex websites. Not before LOG-04 (Entra log workspaces) and POL-02 (the NIST 800-171 assignment lives here) |
 | LEG-02 | Remove the leftover assignments on `arl-hub-sub` (two service principals, ss.jbt8 and ss.mfw113 Owner) | Not started | After LEG-01 |
 | LEG-03 | Retire the Planet enrollment account (380748) | Not started | After LEG-01 |
 
@@ -106,6 +131,39 @@ Detail: `../terraform/README.md`.
 | IAC-04 | Tag cleanup: live tags `created-by` and `owner` on `arl-its` and `arlpsu-logarchive` do not match the naming standard (Owner, Billing Code, Application) | Not started | Change the config tags, then apply |
 | IAC-05 | Replace deprecated `end_date_relative` on the Kion secret | Not started | Low priority. Warns on every plan. Use a `time_rotating` resource |
 | IAC-06 | Make the state storage account private (private endpoint, public access off) | Not started | After the network build (NET-04 and later). Until then the account is public with Entra-only sign-in |
+| IAC-07 | Point `provider_subscription_id` at `arlpsu-shared` instead of `arl-its` | Not started | `arl-its` is under Kion's Owner and is being retired (TEN-10). Expected `plan`: no changes |
+| IAC-08 | Separate root modules and state for policy, logging, and network | Not started | So a network change does not need Entra rights or touch the state that holds the Kion secret. Decide before POL and LOG work starts |
+
+## POL: Azure Policy baseline
+
+Detail: `guardrails-and-project-roles.md`. Each POL ID there is one policy or initiative assignment.
+
+| ID | Item | Status | Notes |
+|---|---|---|---|
+| POL-01 | Allowed locations | Not started | Region pair from NET-01 |
+| POL-02 | NIST SP 800-171 Rev. 2 initiative, audit, at `mg-arlpsu` | Not started | Replaces the `arl-hub-sub` assignment. Before LEG-01 |
+| POL-03 | Deny public IPs outside `mg-platform` | Not started | |
+| POL-04 | Deny peering except to the hub | Not started | Needs the hub VNet ID from NET-01 |
+| POL-05 | Deny gateways, NAT, Virtual WAN, Azure Firewall, and Bastion outside `mg-platform` | Not started | |
+| POL-06 | Every project subnet routes `0.0.0.0/0` to the firewall | Not started | Needs the firewall address from NET-01 |
+| POL-07 | Central `privatelink` zones only, with Private Endpoint DNS registration | Not started | Needs the zone list from NET-01 |
+| POL-08 | Deny new resources in `mg-decommissioned` | Not started | Test against the `arl-hub-sub` teardown first: deletes must still work |
+| POL-09 | Require the `Billing Code` tag | Not started | Audit first |
+| POL-10 | Activity Log to the workspace on every subscription | Not started | Same as LOG-05 |
+| POL-11 | Storage and database security defaults | Not started | |
+
+## DEF: Defender for Cloud
+
+| ID | Item | Status | Notes |
+|---|---|---|---|
+| DEF-01 | Foundational CSPM (free) and the regulatory compliance dashboard on every subscription, with the security contact set to a team mailbox | Not started | GuardDuty and Security Hub equivalent. Before KION-02. **Verify** plan availability in Azure Government |
+| DEF-02 | Decide the paid Defender plans (Servers, Storage, Key Vault, Resource Manager, and so on) and enable them by policy at `mg-arlpsu` | Not started | Discussion after the network design |
+
+## BUD: Budgets
+
+| ID | Item | Status | Notes |
+|---|---|---|---|
+| BUD-01 | Budgets and cost alerts per subscription, or confirm Kion funding sources cover it | Not started | Write down which one owns it |
 
 ## NET: Network
 
@@ -114,7 +172,7 @@ Detail and steps: `admin-guide/azure-network-implementation.md`. Its NET IDs are
 | ID | Item | Status |
 |---|---|---|
 | NET-00 | Gather tenant, subscription, and compliance facts | In progress |
-| NET-01 | Decide hub topology, firewall, and region | Not started |
+| NET-01 | Decide hub topology, firewall, region, zones, Private DNS, and who vends project VNets | Not started |
 | NET-02 | Sign in from the command line | Done |
 | NET-03 | Management group and subscription layout | Done |
 | NET-04 to NET-10 | VNets, VPN, firewalls, DNS, policy, first spoke, Kion | Not started |

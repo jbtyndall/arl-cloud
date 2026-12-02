@@ -1,6 +1,6 @@
 # Azure Networking Design
 
-Last updated: 2026-12-01
+Last updated: 2026-12-02
 
 Status: DRAFT. This is a plan, and existing resources in arl-hub-sub differ from it (see azure-ip-allocations.md, "As found"). Hub topology and firewall are undecided (Section 5). Items marked **Verify** have not been checked against Azure Government documentation or a live tenant.
 
@@ -66,6 +66,20 @@ Panorama (10.254.254.50) already manages the AWS VM-Series firewalls, and NETM i
 
 Primary region is US Gov Virginia (US-only). Mirror the single-region AWS approach. Decide whether the firewall pair spans zones. The AWS design used a single AZ for simplicity.
 
+### 5.4 Review findings to settle in NET-01
+
+From the 2026-12-02 architecture review. None verified against Azure Government documentation yet.
+
+- **The Shared VNet does not work like the AWS Shared VPC.** AWS shares subnets across accounts with RAM. Azure has no equivalent: a NIC must be in the same subscription as its VNet. A project subscription cannot put VMs in a VNet in `arlpsu-network`. Drop the Shared VNet, or redefine 10.252.0.0/18 as space for platform services only. Every project gets its own spoke.
+- **Private DNS for Private Endpoints is missing.** Put the `privatelink.*` zones in `arlpsu-network`, linked to the hub and the resolver VNet. Policy POL-07 denies project-made `privatelink` zones and registers endpoints centrally. ARL DNS needs conditional forwarders for those zones to the Private Resolver inbound endpoint. That is a NETM or DNS ticket nobody has drafted. `arl-hub-sub` already shows the mess per-project zones make.
+- **Zones.** The AWS single-AZ firewall pair was a workaround: multi-AZ needed API failover or BGP. Azure does not have that limit. Palo Alto's Azure reference design is a load balancer sandwich (internal load balancer with HA ports) across zones, active/active, without PAN-OS HA sync. That probably removes `its-security-fwha-subnet`. Read Palo Alto's current Azure Transit VNet guide before finalizing subnets.
+- **Project subnets.** One /25 workload subnet is thin. Delegated subnets (App Service, SQL Managed Instance, Container Apps, PostgreSQL Flexible Server) and Private Endpoint subnets each need their own. Keep the /24 and plan two or three subnets.
+- **Who vends project VNets.** Terraform from the platform, Kion, or a request process. Each project subscription gets `rg-<project>-network-prod`, owned by the platform with a `CanNotDelete` lock (see `../guardrails-and-project-roles.md`).
+- **Inputs for policy.** NET-01 must produce the hub VNet ID, the firewall next-hop address, and the `privatelink` zone list for POL-04, POL-06, and POL-07.
+- **Azure to AWS traffic** goes Azure VPN, ARL, AWS VPN. Decide whether that is allowed before a project asks.
+- **The legacy VPN gateway in `arl-hub-sub`** has no tunnel and costs money every hour. It goes in LEG-01, last.
+- **Region.** Confirm US Gov Virginia has availability zones and every service in the design (Private Resolver, the VM-Series sizes, zone-redundant load balancer and public IPs). Pick the paired region for POL-01.
+
 ## 6. IP allocation
 
 The 10.252.0.0/16 block is allocated to Azure. It is separate from 10.251.0.0/16 (AWS GovCloud West). The primary address space of a VNet cannot be changed once created, but more address spaces can be added.
@@ -123,12 +137,7 @@ One VNet per subscription, one /24 from 10.252.64.0/18, peered to the hub, with 
 
 ### Guardrails (SCP equivalent)
 
-Azure Policy and RBAC replace the AWS IAM deny rules. Candidate policies, none yet written or tested:
-
-- Deny public IP addresses on project subscriptions.
-- Deny creation or modification of VNets, peerings, and route tables by project roles.
-- Require a route table with the firewall default route on every project subnet.
-- Restrict allowed regions.
+Moved to `../guardrails-and-project-roles.md`: the policy baseline (POL IDs) and the project role `ARL-ProjectAdmin`, which mirrors Kion's `CT-ProjectAdmin` in AWS. The network-dependent policies (peering, routes, Private DNS) need the hub VNet ID, firewall address, and zone list from NET-01.
 
 ## 10. DNS
 

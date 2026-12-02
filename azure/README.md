@@ -10,6 +10,7 @@ Planning. arl-hub-sub already holds experimental networking (VNets, a VPN gatewa
 | `docs/tenant-and-subscriptions.md` | Tenant, subscriptions, EA billing, and admin access |
 | `docs/naming-and-tagging.md` | Management groups, resource names, and tags |
 | `docs/rbac-and-access.md` | `AZ-` groups, role assignments, PIM, and what is still open |
+| `docs/guardrails-and-project-roles.md` | Azure Policy baseline (SCP equivalent) and the `ARL-ProjectAdmin` role for Kion projects |
 | `terraform/README.md` | Terraform for the foundation, driven by a JSON config. Applied to the live tenant, with remote state |
 | `docs/networking/azure-networking-design.md` | Network design, mirrors the AWS design |
 | `docs/networking/azure-ip-allocations.md` | Planned VNet and subnet allocations in 10.252.0.0/16 |

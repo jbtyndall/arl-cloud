@@ -1,6 +1,6 @@
 # Monitoring Standards
 
-Last updated: 2026-11-29
+Last updated: 2026-12-02
 
 Rules for any monitoring built for ARL's cloud environments, on any platform. The AWS firewall monitoring stack (`aws/govcloud/docs/firewall-monitoring.md`) is the reference implementation. Rules marked **Proposed** are not implemented there yet and need a decision (see Open decisions).
 
@@ -78,7 +78,7 @@ When Azure monitoring starts, follow the same rules. These are the expected equi
 | Fan-out | SNS topic | Action group |
 | Notifier and remediator code | Lambda (Python) | Azure Functions or Logic Apps |
 | Mode switch | SSM Parameter Store | To be decided (App Configuration, Key Vault, or a Function app setting) |
-| Infrastructure as code | CloudFormation | Bicep |
+| Infrastructure as code | CloudFormation | Terraform (`azure/terraform/`). Chosen 2026-12-02 because one tool covers Entra, billing, and Azure Resource Manager |
 | Email | SES | To be decided |
 
 ## Open decisions

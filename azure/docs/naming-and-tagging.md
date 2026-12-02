@@ -1,6 +1,6 @@
 # Azure Naming and Tagging
 
-Last updated: 2026-12-01
+Last updated: 2026-12-02
 
 Cloud-wide rules (subscription names, group names, tag keys) are in `../../docs/tagging-and-naming.md`. This doc covers Azure resources.
 
@@ -12,7 +12,7 @@ Status: STANDARD, new as of 2026-12-01. Nothing in `arl-hub-sub` follows it, and
 |---|---|
 | `mg-arlpsu` | Top level, directly under the Tenant Root Group. Policy and RBAC for the whole organization go here, not on the root |
 | `mg-platform` | `arlpsu-logarchive`, `arlpsu-network`, `arlpsu-shared` |
-| `mg-projects` | `arl-its`, Kion-created project subscriptions, `arl-its-testproject` |
+| `mg-projects` | Kion-created project subscriptions, including `arl-its-infrastructure` and `arl-its-testproject`. `arl-its` until it is retired |
 | `mg-decommissioned` | `arl-hub-sub` until it is cancelled |
 
 There is no `mg-sandbox`. In Microsoft's landing zone pattern a sandbox is isolated, with loose policy and no network connectivity. Create one only when someone needs it. `arl-its-testproject` gets project policy and network access, so it belongs in `mg-projects`.

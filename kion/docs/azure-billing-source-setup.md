@@ -2,13 +2,13 @@
 
 Last updated: 2026-12-02
 
-Status: The Azure side is built (app, service principal, secret, billing role, Owner on `mg-projects`), by Terraform on 2026-12-02. Nothing is connected in Kion yet. Items marked **Verify** were not confirmed against Kion or Azure Government documentation.
+Status: The Azure side is built (app, service principal, secret, billing role, Owner on `mg-projects`), by Terraform on 2026-12-02. The Kion billing source exists and Test Tenant Connection passed. Test Billing Connection fails because the Kion VPC's egress firewall blocks the Azure Government endpoints (see Network access). Waiting on NETM ticket IT-232957. Items marked **Verify** were not confirmed against Kion or Azure Government documentation.
 
 Source: Kion support article "Enabling Azure account creation" (https://support.kion.io/articles/7842640412-enabling-azure-account-creation). It covers EA only partly and says nothing about Azure Government, app registration API permissions, or client secret guidance.
 
 ## Goal
 
-Kion creates and manages Azure subscriptions for projects, the way it manages AWS accounts. Platform subscriptions (`arlpsu-logarchive`, `arlpsu-network`, `arlpsu-shared`) and `arl-its` are created by hand and are not part of this setup.
+Kion creates and manages Azure subscriptions for projects, the way it manages AWS accounts. Platform subscriptions (`arlpsu-logarchive`, `arlpsu-network`, `arlpsu-shared`) are created by hand and are not part of this setup. ITS workloads are a Kion project (`arl-its-infrastructure`), created by Kion after `arl-its-testproject` works. The project role and the guardrails that must exist first are in `../../azure/docs/guardrails-and-project-roles.md`.
 
 ## What exists today
 
@@ -29,7 +29,7 @@ Kion creates and manages Azure subscriptions for projects, the way it manages AW
 | Account type | Azure EA Government | Matches the tenant |
 | Billing source name | ARL Azure EA | Parallels "ARL Master Payer". Name by the billing relationship, not the cloud product |
 | Domain | arlpsu.onmicrosoft.us | Already prefilled and correct |
-| Billing start date | December 1, 2026 | Current month. No Azure spend to import before the rebuild |
+| Billing start date | December 1, 2026 | Current month. The first export CSV (2026-12-02) already has rows, so check its contents before settling on this date |
 | App ID and client secret | From the new app registration below | |
 | Allow Resource Group Creation | Off | ARL uses one subscription per project, so Kion has no need to create resource groups |
 | Allow Subscription Creation | Turn on after the billing source tests clean | The article places it on the Edit page, not the Add page |
@@ -73,9 +73,42 @@ Open decision: which enrollment account. Subscriptions Kion creates are billed u
 The Add Billing Source form asks for a file type, FOCUS, Azure Billing Export, or both. Kion reads cost data from files that Azure Cost Management exports on a schedule. When both are selected, Kion prefers FOCUS each month and falls back to the Azure export. This needs a storage account that holds the exports and that Kion can read.
 
 - The exports API on the enrollment (5373722) answered on 2026-12-01 and returned no exports. That confirms nothing exists yet. It does not show whether FOCUS is supported in Azure Government.
-- The storage account belongs in `arlpsu-logarchive`, so create the subscription first.
+- The storage account is in `arlpsu-shared` (`starlpsucostexportprod`), as platform tooling. Billing data is not a log, so it does not go in `arlpsu-logarchive`.
 - Plan: start with Azure Billing Export. Add FOCUS only if Azure Government supports it.
 - **Verify** what Kion asks for on the next screen (storage account, container, credentials) and the required Azure permissions. The Kion support site search was not reachable, so this has not been read from Kion's docs.
+
+### Billing export form (seen 2026-12-02)
+
+After Test Tenant Connection passed, the Azure Billing Export form asks for: Storage Primary Endpoint, Storage Container, Storage Prefix, Allow Subscription Creation (so it is on the Add page, not only Edit), and Skip Billing Source Validation (leave off). There are no credential fields, so Kion reads the storage through the app's service principal. The form wants an AmortizedCost export for amortized costs.
+
+Built by `azure/terraform/cost-export.tf` (KION-06). Values to enter once it is applied:
+
+| Field | Value |
+|---|---|
+| Storage Primary Endpoint | `https://starlpsucostexportprod.blob.core.usgovcloudapi.net` |
+| Storage Container | `costexports` |
+| Storage Prefix | `ea-amortized` |
+
+Applied and verified live 2026-12-02: the export `arlpsu-ea-amortized-daily` is Active and daily (next run 22:00Z), and Kion's service principal has `Storage Blob Data Reader` on the container. A manual run wrote a manifest and a CSV to the container the same day, so the container is not empty. Whether that role is enough is unverified until Test Billing Connection can reach the storage. Shared key access is on for this account because the export service requires it (see the Terraform README, Risks).
+
+### Network access (found 2026-12-02)
+
+Test Billing Connection failed with "Something was wrong with the http request or response." From the Kion host (10.251.255.40, account 301228987260, ARL-ITS-KION), `curl` results:
+
+| Endpoint | Result |
+|---|---|
+| `login.microsoftonline.us` | Works (HTTP 302), most likely through the existing M365 Government firewall rule |
+| `management.usgovcloudapi.net` | Blocked |
+| `graph.microsoft.us` | Blocked |
+| `starlpsucostexportprod.blob.core.usgovcloudapi.net` | Blocked |
+
+Blocked means the TCP connect succeeds, the TLS Client Hello goes out, and the session is reset before any ServerHello (`SSL_ERROR_SYSCALL`). The same endpoints work from a workstation and the storage account has no network rules, so the cause is almost certainly a hostname-based deny on the AWS egress firewall. NETM has not confirmed that.
+
+Requested in NETM ticket IT-232957 (submitted 2026-12-02): outbound TCP 443 from the Kion VPC CIDR (10.251.255.0/24, because instance IPs change) to the three blocked FQDNs, named exactly. No `*.usgovcloudapi.net` wildcard, because it would let the whole VPC reach any Azure Government service. The Resource Manager and Graph entries are needed for subscription creation and role assignment (KION-02), not only billing.
+
+Test Tenant Connection passed anyway. It probably needs only the token endpoint, or Kion's own traffic takes a different path than the shell. Not verified.
+
+After NETM opens the rule: rerun the three `curl` checks, then Test Billing Connection with prefix `ea-amortized`. If no files are found, try `ea-amortized/arlpsu-ea-amortized-daily`, then the endpoint with and without a trailing slash.
 
 ## Azure RBAC for Kion
 
@@ -92,7 +125,7 @@ Kion also needs Azure RBAC to manage subscriptions it creates. Kion's documentat
 3. Assign the Enrollment account subscription creator role to the service principal.
 4. Create the billing source in Kion and run Test Tenant Connection.
 5. Edit the billing source and turn on Allow Subscription Creation.
-6. Management groups exist (created 2026-12-01). Set the default management group to `mg-projects` so Kion-created subscriptions do not land at the tenant root. Not set yet. Whether Kion honors it is unverified.
+6. Management groups exist (created 2026-12-01). Set the default management group to `mg-projects` so Kion-created subscriptions do not land at the tenant root. Done (checklist TEN-04). Whether Kion honors it is unverified.
 7. Set the subscription naming template in Kion before the first project goes through it.
 8. First test: let Kion create `arl-its-testproject`, a fake research project owned by ITS. It is not a sandbox.
 

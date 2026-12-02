@@ -21,17 +21,34 @@ Naming mirrors the AWS accounts: one subscription per AWS account, same name, lo
 |---|---|---|---|---|
 | arlpsu-logarchive | f0bd3630-f59b-4595-9886-75abdd8a7cd9 | ss.jbt8 (414493) | Central logs and billing exports. Mirrors AWS ARLPSU-LogArchive. Created 2026-12-01 | None |
 | arlpsu-network | ddee1796-d605-49dc-bbcb-6dd5f3f492dc | ss.jbt8 (414493) | Hub VNets, firewalls, VPN, DNS. Platform. Has no AWS counterpart, because AWS keeps the network in ARL-ITS. Created 2026-12-01 | None |
-| arlpsu-shared | d7727469-363b-47ba-9cca-f2618b95a18e | ss.jbt8 (414493) | Services many projects use and the platform team runs. Empty on purpose until the first one exists. Created 2026-12-01 | None |
-| arl-its | e5ec96d6-6453-4562-b9ef-df33b3edcd1e | ss.jbt8 (414493) | ITS workloads only (Rancher, Splunk, the Exchange witness). Not platform. Mirrors the AWS ARL-ITS name. Created 2026-12-01 | Candidate |
+| arlpsu-shared | d7727469-363b-47ba-9cca-f2618b95a18e | ss.jbt8 (414493) | Platform tooling and services many projects use, run by the platform team. Holds the Terraform state (`starlpsutfstateprod`) and the Kion cost export (`starlpsucostexportprod`). Created 2026-12-01 | None |
+| arl-its | e5ec96d6-6453-4562-b9ef-df33b3edcd1e | ss.jbt8 (414493) | To be replaced by `arl-its-infrastructure`, created by Kion (TEN-10). Empty: no resource groups, no resources, and no direct role or policy assignments (checked 2026-12-02). Created by hand 2026-12-01 | None. Retire after the replacement exists |
 | arl-hub-sub | aac7a51a-c879-4ea1-b186-ccf3f81cd4a1 | Rocco.Cuffari (380748) | Legacy. Built by Planet Technologies (tag `CreatedBy: Planet`). To be torn down and cancelled. Holds the arlex websites and the Entra audit log workspaces until they move | None |
 
-`arl-its-testproject` is not in the table. Kion creates it as the first test, so it appears here after that.
+`arl-its-testproject` and `arl-its-infrastructure` are not in the table. Kion creates them, so they appear here after that.
 
-### Why the platform is split from arl-its
+### Why the platform is split from ITS workloads
 
-In AWS, ARL-ITS holds the network, SES, and firewall monitoring next to ITS's own workloads, and it has become ITS's catch-all. Azure splits them. Platform subscriptions need rights that project policy would block, such as changing VNets and route tables. ITS workloads should get the same policy as any project. This departs from mirroring AWS on purpose. `arlpsu-shared` accepts only services that many projects use and the platform team runs.
+In AWS, ARL-ITS holds the network, SES, and firewall monitoring next to ITS's own workloads, and it has become ITS's catch-all. Azure splits them. Platform subscriptions need rights that project policy would block, such as changing VNets and route tables. ITS workloads get the same policy as any project. This departs from mirroring AWS on purpose.
 
-There is no `arlpsu` subscription. The AWS ARLPSU account is the org management account, and its Azure equivalents are management groups, Azure Policy, and the EA enrollment, none of which are subscriptions.
+### ITS workloads are a Kion project: `arl-its-infrastructure`
+
+Decided 2026-12-02 (John). ITS workloads (Rancher, Splunk, the Exchange witness) go in `arl-its-infrastructure`, owned by the Infrastructure group, and it is treated as just another project:
+
+- Kion creates it, so it gets the same policy, project role, budget, and funding source as any project.
+- The name says who owns it. A subscription with one owning team is harder to turn into a junk drawer. Another ITS team that needs Azure gets its own project (`arl-its-<team>`), not a resource group in this one.
+- It replaces `arl-its`, which was created by hand and is empty.
+
+Renaming `arl-its` in place would work (the display name changes in seconds with `az account subscription rename`), but the alias, Terraform key, and creation path would still say hand-built, and Kion would have to adopt it. Kion creating a new one is cleaner because nothing is in the old one. Steps, tracked as TEN-10:
+
+1. Point `provider_subscription_id` in `arlpsu.config.json` at `arlpsu-shared` (IAC-07), so Terraform no longer depends on `arl-its`. `plan` should show no changes.
+2. After KION-02, create `arl-its-infrastructure` in Kion.
+3. Remove `arl-its` from Terraform with a `removed {}` block (`lifecycle { destroy = false }`) so the `prevent_destroy` subscription leaves the state without being cancelled by Terraform. `plan` should show one resource and one placement removed from state, nothing destroyed.
+4. Cancel `arl-its` by hand. John approves. Azure keeps a cancelled subscription for 90 days before deleting it.
+
+### `arlpsu-shared` holds platform tooling
+
+Redefined 2026-12-02. It was "empty until a multi-project service exists", but the Terraform state and the Kion cost export went there because both are platform tooling with no better home. Rule: the platform team runs it, and either many projects use it or the platform itself needs it. Project workloads never go here. Logs go in `arlpsu-logarchive`, not here.
 
 ## Management groups
 
@@ -41,7 +58,7 @@ Created 2026-12-01 by ss.jbt8. Creating them needed no tenant-root elevation. Mo
 Tenant Root Group
 └── mg-arlpsu
     ├── mg-platform         arlpsu-logarchive, arlpsu-network, arlpsu-shared
-    ├── mg-projects         arl-its
+    ├── mg-projects         arl-its (to be replaced by arl-its-infrastructure), Kion projects
     └── mg-decommissioned   arl-hub-sub
 ```
 
@@ -62,7 +79,7 @@ Access to the management groups is in `rbac-and-access.md`. Two users hold User 
 
 | Item | Value |
 |---|---|
-| Enrollment | Penn State University, billing account 5373722, EaIndirect, 2024-12-11 to 2027-12-31 |
+| Enrollment | Penn State University, billing account 5373722, EaIndirect, 2024-12-11 to 2027-12-31. Ask Penn State procurement what the renewal will be (TEN-11). If it moves to a Microsoft Customer Agreement, the enrollment account scope, Kion's billing role, the cost export scope, and the Kion billing source all change. Also confirm the enrollment holds only ARL subscriptions (TEN-12), because Kion ingests the whole billing account |
 | Payer | Azure has no master-payer subscription. The enrollment is the payer |
 | Enrollment administrators | ss.jbt8, ss.mfw113 |
 | Enrollment accounts (can create subscriptions) | ss.jbt8 (414493, added and activated 2026-12-01), ss.mfw113 (388908), Rocco.Cuffari (380748, Planet, to retire once arl-hub-sub is gone) |
@@ -71,7 +88,7 @@ Access to the management groups is in `rbac-and-access.md`. Two users hold User 
 
 ## Kion
 
-Kion is not connected to Azure yet. Setup plan and IDs are in `../../kion/docs/azure-billing-source-setup.md`. Tracked as NET-10 in `admin-guide/azure-network-implementation.md`.
+Kion's tenant connection works. The billing source waits on a firewall change. Setup and IDs are in `../../kion/docs/azure-billing-source-setup.md`, and the project role and guardrails are in `guardrails-and-project-roles.md`.
 
 ## Firewall management
 
@@ -81,13 +98,13 @@ Panorama (10.254.254.50) manages the AWS firewalls. The expectation is that NETM
 
 | Item | Detail |
 |---|---|
-| Break-glass account | admin@arlpsu.onmicrosoft.us (object ID 5491b90a-d7ea-468d-a83e-dd8d8fbe7bee). Standing Global Administrator. Protected by a YubiKey kept in the safe |
+| Break-glass account | admin@arlpsu.onmicrosoft.us (object ID 5491b90a-d7ea-468d-a83e-dd8d8fbe7bee). Standing Global Administrator. Protected by a YubiKey kept in the safe. Microsoft recommends two, excluded from Conditional Access, with an alert on any sign-in. Add a second (IAM-11). The alert needs LOG-04 |
 | Day-to-day admin accounts | `ss.<id>@arlpsu.onmicrosoft.us`. Eligible for Global Administrator through PIM, so activate the role before doing admin work |
 | MFA for `ss.` accounts | Microsoft Authenticator |
 
 ## Open questions
 
 - Is the environment CUI-bearing? Azure Government is assumed.
-- Management group policy. None assigned yet. RBAC status is in `rbac-and-access.md`.
+- Management group policy. None assigned yet. The baseline is designed in `guardrails-and-project-roles.md`. RBAC status is in `rbac-and-access.md`.
 - Should Splunk and Cortex read Azure logs? AWS has `ARL-Logging-SplunkAccess` and SQS keys for both in ARLPSU-LogArchive. Azure mirrors AWS, so plan for an equivalent. Cortex is not mentioned anywhere in this repo.
 - Which `ss.` accounts exist, and who holds each one?

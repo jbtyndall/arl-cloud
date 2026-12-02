@@ -1,6 +1,6 @@
 # Tagging and Naming Standards
 
-Last updated: 2026-12-01
+Last updated: 2026-12-02
 
 Applies to AWS and Azure. Azure resource naming details are in `../azure/docs/naming-and-tagging.md`.
 
@@ -19,11 +19,11 @@ Status: STANDARD, new as of 2026-12-01. Existing AWS resources were not audited 
 | Rule | Detail |
 |---|---|
 | Platform | `arlpsu-<function>`: `arlpsu-logarchive`, `arlpsu-network`, `arlpsu-shared` |
-| ITS workloads | `arl-its` |
+| ITS workloads | `arl-its-<team>`, created by Kion like any project. Today: `arl-its-infrastructure` (Infrastructure group: Rancher, Splunk, the Exchange witness). The hand-built `arl-its` is being retired. AWS `ARL-ITS` keeps its name |
 | Projects | `arl-<project>`, created by Kion. Kion's naming template must match this before the first project goes through it |
 | Test project | `arl-its-testproject`. A fake research project that tests the Kion workflow. It is not a sandbox |
 
-`arlpsu-shared` holds only services that many projects use and the platform team runs. It is deliberately empty until the first one exists.
+`arlpsu-shared` holds platform tooling and services that many projects use, run by the platform team (today the Terraform state and the Kion cost export). Project workloads never go there.
 
 ## Assignment group names
 
