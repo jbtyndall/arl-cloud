@@ -97,10 +97,14 @@ resource "azapi_resource" "cost_export" {
         }
       }
       definition = {
-        type      = "AmortizedCost"
+        type      = "ActualCost"
         timeframe = "MonthToDate"
         dataSet = {
           granularity = "Daily"
+          # Kion's "Azure EA Billing Sources" article requires dataset version 2024-08-01 at billing account scope.
+          configuration = {
+            dataVersion = "2024-08-01"
+          }
         }
       }
     }

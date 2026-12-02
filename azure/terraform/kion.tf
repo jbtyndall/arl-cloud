@@ -4,6 +4,33 @@ resource "azuread_application" "kion" {
   display_name     = local.config.kion.app_display_name
   sign_in_audience = "AzureADMyOrg"
   owners           = local.config.kion.owners
+
+  web {
+    redirect_uris = ["${local.config.kion.base_url}/api/v3/account/link-azure-callback"]
+  }
+
+  # Microsoft Graph permissions required by Kion's "Azure EA Billing Sources" article.
+  # IDs were read from this tenant's Graph service principal on 2026-12-02.
+  required_resource_access {
+    resource_app_id = "00000003-0000-0000-c000-000000000000"
+
+    resource_access {
+      id   = "e1fe6dd8-ba31-4d61-89e7-88639da4683d" # User.Read (delegated)
+      type = "Scope"
+    }
+    resource_access {
+      id   = "06da0dbc-49e2-44d2-8312-53f166ab848a" # Directory.Read.All (delegated)
+      type = "Scope"
+    }
+    resource_access {
+      id   = "df021288-bdef-4463-88db-98f22de89214" # User.Read.All (application)
+      type = "Role"
+    }
+    resource_access {
+      id   = "5b567255-7703-4780-807c-7be8301ae99b" # Group.Read.All (application)
+      type = "Role"
+    }
+  }
 }
 
 resource "azuread_service_principal" "kion" {

@@ -19,7 +19,8 @@ Run `scripts/azure/Get-AzureRbacState.ps1` to check the RBAC state (read-only).
 - Kion app client ID `932fa6ce-4e3e-45a1-8d73-fb4dc2e12da5`, service principal object ID `6e209841-91ba-49c1-a7eb-a89bd5550ac7`. The billing role is on enrollment account 414493.
 - Run Terraform from `azure/terraform`: `terraform init "-backend-config=backend.hcl"`, then `terraform plan -var config_file=arlpsu.config.json -no-color`. It needs PIM Owner active. `plan` reports no changes as of 2026-12-02.
 - The audit script reports 4 findings, all expected: two root User Access Administrator entries and two Owners on `arl-hub-sub`.
-- Nothing is built for logging, networking, policy, or Defender. `arl-hub-sub` still holds the old experimental network, the Entra audit log workspaces, and the only policy assignment (NIST 800-171, subscription scope).
+- Logging: the central workspace `log-arlpsu-prod` and its resource group lock are built (LOG-01, 2026-12-02), in a separate Terraform root `../terraform/logging`. Nothing sends to it yet. The four resource providers (OperationalInsights, Insights, Storage, Security) are registered on `arlpsu-logarchive`. The shared mailbox `azure@arl.psu.edu` (IT-232993) exists as a cloud-only mailbox, and John confirmed its settings. An action group to it and a diagnostic-setting-deleted alert are built in `../terraform/logging/alerts.tf`, applied and verified live 2026-12-02 (both enabled, receiver `azure@arl.psu.edu`). Email delivery is not yet tested. The silent-source query alert waits for LOG-04 and LOG-05, because nothing sends to the workspace yet.
+- Nothing is built for networking, policy, or Defender. `arl-hub-sub` still holds the old experimental network, the Entra audit log workspaces, and the only policy assignment (NIST 800-171, subscription scope).
 - `arl-its` is empty and will be replaced by a Kion-created `arl-its-infrastructure` (TEN-10). The Terraform provider still points at it (IAC-07).
 
 ## Next steps, in order
@@ -31,7 +32,7 @@ Running in parallel, not blocking: KION-06 and KION-01 wait on NETM ticket IT-23
 1. Quick access fixes, no dependencies: IAM-06 (remove both root User Access Administrator entries now), IAC-07 (move the Terraform provider subscription off `arl-its`), IAM-10 (record and tighten the Owner PIM settings), and IAM-11 (second break-glass account).
 2. NET-01: Network design decisions. Next conversation. Also settles the POL-04 to POL-07 inputs, Private DNS, and who vends project VNets.
 3. DEF-01 and DEF-02: Defender for Cloud. Conversation after the network.
-4. LOG-01, LOG-02, LOG-04, LOG-05, LOG-06: Workspace and tamper protection in `arlpsu-logarchive`, Entra sign-in and audit logs moved off `arl-hub-sub`, the Activity Log policy, and retention.
+4. LOG-02, LOG-04, LOG-05, LOG-06 (LOG-01 is done): Tamper protection in `arlpsu-logarchive`, Entra sign-in and audit logs moved off `arl-hub-sub`, the Activity Log policy, and retention.
 5. POL-01 to POL-11: Policy baseline at `mg-arlpsu`, including the NIST 800-171 initiative moved off `arl-hub-sub`.
 6. KION-07: Build `ARL-ProjectAdmin` and wire it to the Kion `ProjectAdmin` cloud access role.
 7. KION-02: Test with `arl-its-testproject`. Confirm the policies and project role apply.
@@ -103,13 +104,13 @@ Detail: `../../kion/docs/azure-billing-source-setup.md`.
 
 | ID | Item | Status | Notes |
 |---|---|---|---|
-| LOG-01 | Log workspace in `arlpsu-logarchive` | Not started | Central Log Analytics workspace for the Activity Log, Entra, and Defender |
+| LOG-01 | Log workspace in `arlpsu-logarchive` | Done | Applied 2026-12-02 from `../terraform/logging`. Verified live with `az`: `log-arlpsu-prod` in `rg-arlpsu-logarchive-prod`, usgovvirginia, PerGB2018, 90 days interactive, no daily cap, state Succeeded, and the CanNotDelete lock on the resource group. No `Billing Code` tag yet (code not supplied). Total retention (archive tier) is not set, see LOG-06. Design: `logging-design.md` |
 | LOG-02 | Tamper protection: locked storage immutability, shared key access off, CanNotDelete lock | Not started | AWS uses Object Lock COMPLIANCE for 365 days |
 | LOG-03 | Splunk and Cortex ingest design | Not started | Cortex is not mentioned elsewhere in this repo |
 | LOG-04 | Entra diagnostic settings (sign-in, audit, service principal sign-in, and risk logs if licensed) to the new workspace and archive storage | Not started | Today they go to workspaces in `arl-hub-sub`. Must move before LEG-01 |
 | LOG-05 | Activity Log diagnostic setting on every subscription by policy (DeployIfNotExists), plus a diagnostic setting on `mg-arlpsu` | Not started | The org trail equivalent. Same as POL-10. Before KION-02 |
 | LOG-06 | Decide log retention | Not started | AWS keeps 365 days in Object Lock. 800-171 3.3.1 needs a defined, defensible period |
-| LOG-07 | Alerts on role assignment changes at `mg-arlpsu`, policy assignment and exemption changes, PIM activations, and break-glass sign-ins | Not started | After LOG-04 and LOG-05 |
+| LOG-07 | Alerts on role assignment changes at `mg-arlpsu`, policy assignment and exemption changes, PIM activations, and break-glass sign-ins | Not started | After LOG-04 and LOG-05. Also holds the silent-source query alert, one source at a time, and an alert per diagnostic setting scope (see `logging-design.md`, decision 7) |
 
 ## LEG: Legacy `arl-hub-sub`
 
@@ -132,7 +133,7 @@ Detail: `../terraform/README.md`.
 | IAC-05 | Replace deprecated `end_date_relative` on the Kion secret | Not started | Low priority. Warns on every plan. Use a `time_rotating` resource |
 | IAC-06 | Make the state storage account private (private endpoint, public access off) | Not started | After the network build (NET-04 and later). Until then the account is public with Entra-only sign-in |
 | IAC-07 | Point `provider_subscription_id` at `arlpsu-shared` instead of `arl-its` | Not started | `arl-its` is under Kion's Owner and is being retired (TEN-10). Expected `plan`: no changes |
-| IAC-08 | Separate root modules and state for policy, logging, and network | Not started | So a network change does not need Entra rights or touch the state that holds the Kion secret. Decide before POL and LOG work starts |
+| IAC-08 | Separate root modules and state for policy, logging, and network | In progress | Decided 2026-12-02: separate root per area. Logging is built (`../terraform/logging`, state key `azure-logging.tfstate`). Policy and network are not split yet |
 
 ## POL: Azure Policy baseline
 

@@ -46,6 +46,7 @@
   "kion": {
     "enabled": true,
     "app_display_name": "Kion Azure Billing Source",
+    "base_url": "https://kion.arl.psu.edu",
     "owners": ["8f8286f9-8f02-4622-af30-a76bac7064bb"],
     "management_group": "mg-projects",
     "secret_valid_hours": 8760,
@@ -60,8 +61,8 @@
     "container": "costexports",
     "shared_key_access": true,
     "reader_group": "AZ-ARLPSU-Owner",
-    "export_name": "arlpsu-ea-amortized-daily",
-    "root_folder": "ea-amortized",
+    "export_name": "billing",
+    "root_folder": "kion",
     "billing_account_scope": "/providers/Microsoft.Billing/billingAccounts/5373722",
     "export_start_date": "2026-12-03T00:00:00Z",
     "export_end_date": "2036-12-31T00:00:00Z",

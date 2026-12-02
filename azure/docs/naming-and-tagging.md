@@ -65,7 +65,7 @@ Set on each subscription: `Owner`, `Billing Code`, and `Application` (for exampl
 | `AZ-ARLPSU-Reader` | 1dd35686-ad5b-4929-9231-cf71e348e867 | Reader | `mg-arlpsu` | Empty. Not role-assignable. No role assigned yet |
 
 - RBAC inherits down and only adds. Owner at `mg-arlpsu` is Owner on all three platform subscriptions, so there is no Owner group at `mg-platform` and no per-subscription Owner groups below `mg-arlpsu`.
-- Tamper protection for the logs comes from locked storage immutability, not RBAC. Not designed yet.
+- Tamper protection for the logs comes from locked storage immutability, not RBAC. Designed in `logging-design.md`, built under LOG-02.
 - Owner is eligible through PIM for Azure resources. ss.jbt8 holds `AAD_PREMIUM_P2` (checked 2026-12-01). Every user who activates a role needs P2. **Verify** each person before adding them.
 - Without P2, the fallback has no just-in-time access: a standing assignment on a small role-assignable group, Activity Log alerts on role and membership changes, and periodic manual review. Eligible assignments are PIM too, so they are not a fallback.
 - Deferred until someone needs them: NETM (no Azure rights needed per John), log readers, Splunk and Cortex (direct assignments), `arlpsu-shared`.

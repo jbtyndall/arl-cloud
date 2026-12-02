@@ -2,7 +2,7 @@
 
 Last updated: 2026-12-02
 
-Status: Applied to the live ARL tenant on 2026-12-02. Seventeen existing resources were imported, then Terraform created the Kion app, service principal, secret, Owner on `mg-projects`, and the billing role. With `import_existing` set to `false`, `terraform plan` reports no changes. Terraform 1.17.2. `end_date_relative` on the Kion secret is deprecated and warns on every plan. `timeadd(timestamp())` would show a diff on every plan, so the warning stays until a `time_rotating` resource is worth adding. The state is in a remote `azurerm` backend and holds the Kion secret (see State backend, checklist IAC-03).
+Status: The logging root module (`logging/`) was applied 2026-12-02. The foundation was applied to the live ARL tenant on 2026-12-02. Seventeen existing resources were imported, then Terraform created the Kion app, service principal, secret, Owner on `mg-projects`, and the billing role. With `import_existing` set to `false`, `terraform plan` reports no changes. Terraform 1.17.2. `end_date_relative` on the Kion secret is deprecated and warns on every plan. `timeadd(timestamp())` would show a diff on every plan, so the warning stays until a `time_rotating` resource is worth adding. The state is in a remote `azurerm` backend and holds the Kion secret (see State backend, checklist IAC-03).
 
 Rebuilds the Azure foundation described in `../docs/tenant-and-subscriptions.md` and `../docs/rbac-and-access.md` in any tenant. Every tenant-specific value comes from one JSON file.
 
@@ -17,6 +17,25 @@ Rebuilds the Azure foundation described in `../docs/tenant-and-subscriptions.md`
 | `tenant-settings.tf` | Default management group and the "require write permission to create management groups" setting |
 | `kion.tf` | Kion app registration, service principal, client secret, Owner on the Kion management group, and the Enrollment account subscription creator billing role |
 | `cost-export.tf` | Billing export for Kion (KION-06): `Microsoft.CostManagementExports` registration, resource group, LRS storage account (Entra only, no public blobs, 30-day soft delete), container, `Storage Blob Data Reader` for the Kion service principal and for the `reader_group` (so the operators can check the export files), and a daily AmortizedCost export at the EA billing account. Uses a second `azurerm` provider (`cost_export`) because the main one is bound to `arl-its`. Applied and verified live 2026-12-02 (export Active, Kion reader role present, `plan` clean) |
+
+## Logging root module
+
+`logging/` is a separate root module with its own state (`azure-logging.tfstate`, same storage account) and its own `arlpsu.config.json`. It does not touch the foundation state that holds the Kion secret (IAC-08). Design: `../docs/logging-design.md`.
+
+| File | Builds |
+|---|---|
+| `logging/log-analytics.tf` | Resource group, a CanNotDelete lock on it, and the central workspace `log-arlpsu-prod` (LOG-01) |
+| `logging/alerts.tf` | Action group `ag-arlpsu-logging-prod` (email to `azure@arl.psu.edu`) and an Activity Log alert on diagnostic setting deletion |
+
+Run it from `azure/terraform/logging`:
+
+```
+terraform init "-backend-config=backend.hcl"
+terraform plan -no-color -var config_file=arlpsu.config.json -out=tfplan
+terraform apply -no-color tfplan
+```
+
+It needs PIM Owner active and the four resource providers registered on `arlpsu-logarchive`. Applied and verified live 2026-12-02 (3 resources for LOG-01, then 2 for the alerts).
 
 ## Not in Terraform
 

@@ -1,0 +1,21 @@
+{
+  "cloud": "usgovernment",
+  "tenant_id": "a704ffbf-6752-4e15-9863-d25c5b90b2d1",
+  "subscription_id": "f0bd3630-f59b-4595-9886-75abdd8a7cd9",
+  "workspace": {
+    "name": "log-arlpsu-prod",
+    "resource_group": "rg-arlpsu-logarchive-prod",
+    "location": "usgovvirginia",
+    "interactive_retention_days": 90
+  },
+  "alerts": {
+    "action_group_name": "ag-arlpsu-logging-prod",
+    "short_name": "arlpsu-log",
+    "email": "azure@arl.psu.edu"
+  },
+  "tags": {
+    "Application": "Logging",
+    "Environment": "prod",
+    "Owner": "ARL Cloud Platform"
+  }
+}

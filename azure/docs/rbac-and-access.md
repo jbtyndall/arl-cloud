@@ -9,7 +9,7 @@ Status: PARTLY BUILT. The Owner group and its PIM eligibility work. Everything u
 - RBAC inherits down the management group tree and only adds. Assign at the highest scope that fits. `mg-arlpsu` covers every subscription, so there is no group at `mg-platform` and no per-subscription Owner group.
 - Admin access goes through groups, not named users, so adding or removing a person is a group membership change.
 - Owner is eligible, not standing. Anyone who needs it activates it in PIM for Azure resources. Activation lasts 8 hours by default.
-- Tamper protection for logs is locked storage immutability plus delete locks, not RBAC. Owner can undo any RBAC control. Not designed yet.
+- Tamper protection for logs is locked storage immutability plus delete locks, not RBAC. Owner can undo any RBAC control. Designed in `logging-design.md`. The workspace and its CanNotDelete lock are built (LOG-01). The storage copy is LOG-02.
 
 ## What is assigned
 
@@ -75,7 +75,7 @@ Only ss.jbt8 is in `AZ-ARLPSU-Owner`, owns the Kion app, holds the enrollment ac
 |---|---|
 | Reader group | Assign Reader to `AZ-ARLPSU-Reader` at `mg-arlpsu`. First test that a Reader-only account can query Log Analytics. If not, the log readers need `Log Analytics Reader` as well |
 | Test Kion's Azure RBAC | The Owner assignment on `mg-projects` is in place. Whether Kion makes Entra groups or assigns users is undocumented. Test with `arl-its-testproject`. The project role (`ARL-ProjectAdmin`) is designed in `guardrails-and-project-roles.md` |
-| Splunk and Cortex | Direct role assignments to their service principals, not groups. Not designed. Cortex is not mentioned elsewhere in this repo |
+| Splunk and Cortex | Direct role assignments to their service principals, not groups. LOG-03 chooses the mechanism. On AWS neither is read-only, because both consume SQS queues (see `logging-design.md`) |
 | Log tamper protection | Locked storage immutability (compliance mode, `allowProtectedAppendWrites`), `allowSharedKeyAccess` off, and a CanNotDelete lock on `arlpsu-logarchive`. AWS CloudTrail uses Object Lock COMPLIANCE for 365 days |
 | Per-subscription groups | Deferred until someone needs different access on one subscription. Name them `AZ-<Subscription>-<Role>` (see the naming doc) |
 | P2 licenses | Every PIM user needs `AAD_PREMIUM_P2`. An outside review said only 6 of 31 `ss.` accounts are licensed. I did not verify that count. Only ss.jbt8 is confirmed. **Verify** each person before adding them to `AZ-ARLPSU-Owner` |

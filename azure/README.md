@@ -12,6 +12,7 @@ Planning. arl-hub-sub already holds experimental networking (VNets, a VPN gatewa
 | `docs/rbac-and-access.md` | `AZ-` groups, role assignments, PIM, and what is still open |
 | `docs/guardrails-and-project-roles.md` | Azure Policy baseline (SCP equivalent) and the `ARL-ProjectAdmin` role for Kion projects |
 | `terraform/README.md` | Terraform for the foundation, driven by a JSON config. Applied to the live tenant, with remote state |
+| `docs/logging-design.md` | Central logging: workspace, locked storage copy, retention, access, ingestion paths, and the silent-source alert. LOG-01 is built |
 | `docs/networking/azure-networking-design.md` | Network design, mirrors the AWS design |
 | `docs/networking/azure-ip-allocations.md` | Planned VNet and subnet allocations in 10.252.0.0/16 |
 | `docs/admin-guide/azure-network-implementation.md` | Step tracker for building it, including the NETM ticket draft |

@@ -106,5 +106,5 @@ Panorama (10.254.254.50) manages the AWS firewalls. The expectation is that NETM
 
 - Is the environment CUI-bearing? Azure Government is assumed.
 - Management group policy. None assigned yet. The baseline is designed in `guardrails-and-project-roles.md`. RBAC status is in `rbac-and-access.md`.
-- Should Splunk and Cortex read Azure logs? AWS has `ARL-Logging-SplunkAccess` and SQS keys for both in ARLPSU-LogArchive. Azure mirrors AWS, so plan for an equivalent. Cortex is not mentioned anywhere in this repo.
+- Should Splunk and Cortex read Azure logs? Yes, plan for an equivalent. In ARLPSU-LogArchive, Splunk uses `ARL-Splunk-LogRetrievalRole` and `ARL-Splunk-CrossAccountRole`, and Cortex uses `ARL-CortexRols`. Both read through SQS queues. Checked 2026-12-02. Details in `logging-design.md`.
 - Which `ss.` accounts exist, and who holds each one?
