@@ -2,16 +2,16 @@
 
 Last updated: 2026-12-01
 
-This is the working guide for building the Azure network step by step. Each step lists what to do, what to record, and how to check it. Mark a step done only after it is verified. Design is in `../networking/azure-networking-design.md`.
+This is the working guide for building the Azure network step by step. Each step lists what to do, what to record, and how to check it. Mark a step done only after it is verified. Design is in `../networking/azure-networking-design.md`. The overall Azure checklist is `../build-checklist.md`. This file is the detail for its NET category.
 
 ## Status
 
 | ID | Description | Status |
 |---|---|---|
-| NET-00 | Gather tenant, subscription, and compliance facts | Not started |
+| NET-00 | Gather tenant, subscription, and compliance facts | In progress |
 | NET-01 | Decide hub topology, firewall, and region | Not started |
-| NET-02 | Sign in from the command line | Not started |
-| NET-03 | Management group and subscription layout | Not started |
+| NET-02 | Sign in from the command line | Done |
+| NET-03 | Management group and subscription layout | Done |
 | NET-04 | Create the Security and Management VNets | Not started |
 | NET-05 | Deploy the VPN Gateway and submit the NETM ticket | Not started |
 | NET-06 | Deploy the firewalls and route tables | Not started |

@@ -6,6 +6,7 @@ Planning. arl-hub-sub already holds experimental networking (VNets, a VPN gatewa
 
 | Doc | Purpose |
 |---|---|
+| `docs/build-checklist.md` | Current state, next steps, and numbered items by category. Keep it current |
 | `docs/tenant-and-subscriptions.md` | Tenant, subscriptions, EA billing, and admin access |
 | `docs/naming-and-tagging.md` | Management groups, resource names, and tags |
 | `docs/rbac-and-access.md` | `AZ-` groups, role assignments, PIM, and what is still open |

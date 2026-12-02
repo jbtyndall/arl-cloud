@@ -42,6 +42,7 @@ This file holds rules only. Facts about accounts, profiles, IAM Identity Center,
 - Put configuration, design, and status in docs, not in this file. Docs live under the platform they describe (`aws/`, `azure/`, `kion/`). Only cloud-wide material goes in the top-level `docs/`.
 - Name docs in lowercase-with-hyphens.md. `README.md` and `CLAUDE.md` are the only exceptions. Policy exports keep the cloud's policy name.
 - Update the relevant doc when cloud changes are made, and keep the "Last updated" date current.
+- Azure work is tracked in `azure/docs/build-checklist.md`. Update it in the same session as any Azure change: status, current state, and next steps. Keep IDs stable and never renumber. Mark Done only after verifying against the live tenant.
 
 ## Scripts
 
