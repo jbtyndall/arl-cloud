@@ -1,6 +1,6 @@
 # Azure RBAC and Access
 
-Last updated: 2026-12-02
+Last updated: 2026-12-03
 
 Status: PARTLY BUILT. The Owner group and its PIM eligibility work. Everything under "Not done yet" is still open. Group naming is in `../../docs/tagging-and-naming.md`. Groups and management groups are in `naming-and-tagging.md`.
 
@@ -41,7 +41,7 @@ After removal, the audit script should report only the two `arl-hub-sub` Owners.
 |---|---|---|
 | Owner for service principal e2c51ca6-8efe-46e2-82e8-897e05746e45 at the Tenant Root Group (assignment 74592110-7e53-4763-9f0f-0c7b569a9fcb) | 2026-12-01 | The principal no longer existed in the directory, so nothing could use it, but anyone who recreated the principal would have tenant-wide Owner. Created 2025-01-09 by 7f35ef5c, the same date as the deleted "Kion App Registration" app, so it is probably that app's service principal. **Not confirmed.** |
 | ss.jbt8's direct eligible Owner at `mg-arlpsu` (129fd238-9302-405d-b3de-f038abbc1e08) | 2026-12-01 | Replaced by the group's eligibility |
-| ss.jbt8's standing Owner at `mg-platform`, `mg-projects`, `mg-decommissioned`, and `arlpsu-logarchive`, `arlpsu-network`, `arlpsu-shared`, `arl-its` | 2026-12-01 | Left over from the build-out. The group's activation at `mg-arlpsu` covers them. Removed through that activation |
+| ss.jbt8's standing Owner at `mg-platform`, `mg-projects`, `mg-decommissioned`, and `arlpsu-logarchive`, `arlpsu-network`, `arlpsu-cloudops`, `arl-its` | 2026-12-01 | Left over from the build-out. The group's activation at `mg-arlpsu` covers them. Removed through that activation |
 | Hierarchy Settings Administrator for ss.jbt8 at `/` (023c2854-7ee4-43b8-80c7-bd037764e3cf) | 2026-12-01 | Temporary, for the tenant settings change |
 
 ## PIM settings for Owner at `mg-arlpsu`
@@ -93,7 +93,7 @@ John has an Outlook reminder on 2027-11-17 (one week of lead time) for both. It 
 
 Commands recovered from the session transcript on 2026-12-01. Bash syntax (Git Bash). The `az rest` calls here are fine for a fixed URL. URLs with `&` or `( )` break in PowerShell and cmd because `az` is a `.cmd` file, so `scripts/azure/Get-AzureRbacState.ps1` uses `Invoke-RestMethod` with a bearer token instead. Sign in first with `az cloud set --name AzureUSGovernment` and `az login`.
 
-Subscriptions (EA enrollment account 414493). Run once per name: `arl-its`, `arlpsu-logarchive`, `arlpsu-network`, `arlpsu-shared`.
+Subscriptions (EA enrollment account 414493). Run once per name: `arl-its`, `arlpsu-logarchive`, `arlpsu-network`, `arlpsu-cloudops`.
 
 ```
 az rest --method put --url "https://management.usgovcloudapi.net/providers/Microsoft.Subscription/aliases/<name>?api-version=2021-10-01" --body '{"properties":{"displayName":"<name>","workload":"Production","billingScope":"/providers/Microsoft.Billing/billingAccounts/5373722/enrollmentAccounts/414493"}}'

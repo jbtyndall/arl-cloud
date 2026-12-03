@@ -3,7 +3,7 @@
 Creates the locked-down storage account that holds the Azure Terraform state.
 
 .DESCRIPTION
-One-time, idempotent bootstrap for checklist item IAC-03. Registers the Microsoft.Storage resource provider if needed (a new subscription answers SubscriptionNotFound until it is registered), then creates a resource group, a storage account, and a blob container in arlpsu-shared, then locks them down:
+One-time, idempotent bootstrap for checklist item IAC-03. Registers the Microsoft.Storage resource provider if needed (a new subscription answers SubscriptionNotFound until it is registered), then creates a resource group, a storage account, and a blob container in arlpsu-cloudops, then locks them down:
  - Entra authentication only (shared key access off), HTTPS only, TLS 1.2 minimum, no anonymous blob access.
  - Blob versioning and 30-day soft delete for blobs and containers, so a corrupted or deleted state can be recovered.
  - Storage Blob Data Contributor on the container for the Owner group only.
@@ -16,7 +16,7 @@ Existing resources are left alone and reported. Re-running is safe. Every write 
 Sign in first: az cloud set --name AzureUSGovernment, then az login. The signed-in account needs Owner on the subscription (activate PIM first).
 
 .PARAMETER SubscriptionId
-Subscription that holds the backend. Defaults to arlpsu-shared.
+Subscription that holds the backend. Defaults to arlpsu-cloudops.
 
 .PARAMETER ResourceGroupName
 Resource group for the storage account.
@@ -115,7 +115,7 @@ if ($cloud -ne 'AzureUSGovernment') {
 }
 $sub = Invoke-Az -Arguments 'account', 'show', '--subscription', $SubscriptionId, '--query', 'name', '-o', 'tsv' -AllowFailure
 if (-not $sub) {
-    throw "Subscription $SubscriptionId is not visible. Run: az login, and confirm the account has access to arlpsu-shared."
+    throw "Subscription $SubscriptionId is not visible. Run: az login, and confirm the account has access to arlpsu-cloudops."
 }
 $accessProbe = Invoke-Az -Arguments 'group', 'list', '--subscription', $SubscriptionId, '--query', '[].name', '-o', 'tsv' -AllowFailure
 if ($null -eq $accessProbe) {

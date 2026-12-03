@@ -2,7 +2,7 @@ resource "azurerm_subscription" "this" {
   for_each = local.new_subscriptions
 
   subscription_name = each.key
-  alias             = each.key
+  alias             = try(each.value.alias, each.key)
   billing_scope_id  = local.config.billing.enrollment_account_scope
   workload          = try(each.value.workload, null)
   tags              = try(each.value.tags, null)

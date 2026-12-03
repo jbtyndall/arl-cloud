@@ -57,6 +57,17 @@ resource "azurerm_role_assignment" "kion_owner" {
   principal_type       = "ServicePrincipal"
 }
 
+# Reader only, so Kion can cache and attach the platform subscriptions to a Kion project for spend
+# reporting. Kion gets no Owner here, which keeps it out of the log archive's role assignments and locks.
+resource "azurerm_role_assignment" "kion_platform_reader" {
+  count = local.kion_platform_reader_enabled ? 1 : 0
+
+  scope                = local.management_group_ids[local.config.kion.platform_management_group]
+  role_definition_name = "Reader"
+  principal_id         = azuread_service_principal.kion[0].object_id
+  principal_type       = "ServicePrincipal"
+}
+
 resource "azapi_resource" "kion_billing_role" {
   count = local.kion_enabled ? 1 : 0
 

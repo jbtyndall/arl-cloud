@@ -45,6 +45,7 @@
     "base_url": "https://kion.example.edu",
     "owners": ["<user object ID>", "<second owner object ID>"],
     "management_group": "mg-projects",
+    "platform_management_group": "mg-platform",
     "secret_valid_hours": 8760,
     "billing_role_definition_id": "a0bcee42-bf30-4d1b-926a-48d21664ef71"
   },

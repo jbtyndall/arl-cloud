@@ -1,6 +1,6 @@
 # Azure Tenant and Subscriptions
 
-Last updated: 2026-12-02
+Last updated: 2026-12-03
 
 ## Tenant
 
@@ -15,13 +15,13 @@ Last updated: 2026-12-02
 
 ## Subscriptions
 
-Naming mirrors the AWS accounts: one subscription per AWS account, same name, lowercase. Platform subscriptions are created by hand. Project subscriptions are created by Kion (see `../../kion/docs/azure-billing-source-setup.md`).
+Naming mirrors the AWS accounts: one subscription per AWS account, same name, lowercase. Platform subscriptions are created by hand and attached to the Kion project "ITS Organization Management" (as the AWS organization accounts are), for spend reporting only. Kion has Reader on `mg-platform`, no Owner. Project subscriptions are created by Kion (see `../../kion/docs/azure-billing-source-setup.md`).
 
 | Subscription | ID | Billing (enrollment account) | Purpose | Kion project |
 |---|---|---|---|---|
 | arlpsu-logarchive | f0bd3630-f59b-4595-9886-75abdd8a7cd9 | ss.jbt8 (414493) | Central logs and billing exports. Mirrors AWS ARLPSU-LogArchive. Created 2026-12-01 | None |
-| arlpsu-network | ddee1796-d605-49dc-bbcb-6dd5f3f492dc | ss.jbt8 (414493) | Hub VNets, firewalls, VPN, DNS. Platform. Has no AWS counterpart, because AWS keeps the network in ARL-ITS. Created 2026-12-01 | None |
-| arlpsu-shared | d7727469-363b-47ba-9cca-f2618b95a18e | ss.jbt8 (414493) | Platform tooling and services many projects use, run by the platform team. Holds the Terraform state (`starlpsutfstateprod`) and the Kion cost export (`starlpsucostexportprod`). Created 2026-12-01 | None |
+| arlpsu-network | ddee1796-d605-49dc-bbcb-6dd5f3f492dc | ss.jbt8 (414493) | Hub VNets, firewalls, VPN, DNS. Platform. Has no AWS counterpart, because AWS keeps the network in ARL-ITS. Created 2026-12-01 | Kion project 5 "ITS Organization Management" (Kion account 76, attached 2026-12-03) |
+| arlpsu-cloudops | d7727469-363b-47ba-9cca-f2618b95a18e | ss.jbt8 (414493) | Platform team operations: Terraform state, cost export, and later automation. Named `arlpsu-shared` until 2026-12-03. Holds the Terraform state (`starlpsutfstateprod`) and the Kion cost export (`starlpsucostexports`). Created 2026-12-01 | Kion project 5 "ITS Organization Management" (Kion account 77, attached 2026-12-03) |
 | arl-its | e5ec96d6-6453-4562-b9ef-df33b3edcd1e | ss.jbt8 (414493) | To be replaced by `arl-its-infrastructure`, created by Kion (TEN-10). Empty: no resource groups, no resources, and no direct role or policy assignments (checked 2026-12-02). Created by hand 2026-12-01 | None. Retire after the replacement exists |
 | arl-hub-sub | aac7a51a-c879-4ea1-b186-ccf3f81cd4a1 | Rocco.Cuffari (380748) | Legacy. Built by Planet Technologies (tag `CreatedBy: Planet`). To be torn down and cancelled. Holds the arlex websites and the Entra audit log workspaces until they move | None |
 
@@ -41,14 +41,14 @@ Decided 2026-12-02 (John). ITS workloads (Rancher, Splunk, the Exchange witness)
 
 Renaming `arl-its` in place would work (the display name changes in seconds with `az account subscription rename`), but the alias, Terraform key, and creation path would still say hand-built, and Kion would have to adopt it. Kion creating a new one is cleaner because nothing is in the old one. Steps, tracked as TEN-10:
 
-1. Point `provider_subscription_id` in `arlpsu.config.json` at `arlpsu-shared` (IAC-07), so Terraform no longer depends on `arl-its`. `plan` should show no changes.
+1. Point `provider_subscription_id` in `arlpsu.config.json` at `arlpsu-cloudops` (IAC-07), so Terraform no longer depends on `arl-its`. `plan` should show no changes.
 2. After KION-02, create `arl-its-infrastructure` in Kion.
 3. Remove `arl-its` from Terraform with a `removed {}` block (`lifecycle { destroy = false }`) so the `prevent_destroy` subscription leaves the state without being cancelled by Terraform. `plan` should show one resource and one placement removed from state, nothing destroyed.
 4. Cancel `arl-its` by hand. John approves. Azure keeps a cancelled subscription for 90 days before deleting it.
 
-### `arlpsu-shared` holds platform tooling
+### `arlpsu-cloudops` holds platform tooling
 
-Redefined 2026-12-02. It was "empty until a multi-project service exists", but the Terraform state and the Kion cost export went there because both are platform tooling with no better home. Rule: the platform team runs it, and either many projects use it or the platform itself needs it. Project workloads never go here. Logs go in `arlpsu-logarchive`, not here.
+Redefined 2026-12-02. It was "empty until a multi-project service exists", but the Terraform state and the Kion cost export went there because both are platform tooling with no better home. Renamed from `arlpsu-shared` to `arlpsu-cloudops` on 2026-12-03, because "shared" described who uses it and would have become a junk drawer. The Azure alias is still `arlpsu-shared`, because changing an alias replaces the subscription. Rule: it holds only the platform team's own operations. Project workloads never go here. Logs go in `arlpsu-logarchive`, not here.
 
 ## Management groups
 
@@ -57,7 +57,7 @@ Created 2026-12-01 by ss.jbt8. Creating them needed no tenant-root elevation. Mo
 ```
 Tenant Root Group
 └── mg-arlpsu
-    ├── mg-platform         arlpsu-logarchive, arlpsu-network, arlpsu-shared
+    ├── mg-platform         arlpsu-logarchive, arlpsu-network, arlpsu-cloudops
     ├── mg-projects         arl-its (to be replaced by arl-its-infrastructure), Kion projects
     └── mg-decommissioned   arl-hub-sub
 ```

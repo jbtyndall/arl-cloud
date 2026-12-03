@@ -1,6 +1,6 @@
 # Azure Naming and Tagging
 
-Last updated: 2026-12-02
+Last updated: 2026-12-03
 
 Cloud-wide rules (subscription names, group names, tag keys) are in `../../docs/tagging-and-naming.md`. This doc covers Azure resources.
 
@@ -11,7 +11,7 @@ Status: STANDARD, new as of 2026-12-01. Nothing in `arl-hub-sub` follows it, and
 | Name | Holds |
 |---|---|
 | `mg-arlpsu` | Top level, directly under the Tenant Root Group. Policy and RBAC for the whole organization go here, not on the root |
-| `mg-platform` | `arlpsu-logarchive`, `arlpsu-network`, `arlpsu-shared` |
+| `mg-platform` | `arlpsu-logarchive`, `arlpsu-network`, `arlpsu-cloudops` |
 | `mg-projects` | Kion-created project subscriptions, including `arl-its-infrastructure` and `arl-its-testproject`. `arl-its` until it is retired |
 | `mg-decommissioned` | `arl-hub-sub` until it is cancelled |
 
@@ -53,7 +53,7 @@ Keys and meanings are in the cloud-wide doc. Azure specifics:
 
 ## Subscription tags
 
-Set on each subscription: `Owner`, `Billing Code`, and `Application` (for example `Network`, `Shared services`, `Logging`). `arlpsu-shared` also carries a purpose line in `tenant-and-subscriptions.md`. Only services consumed by many projects and run by the platform team go there.
+Set on each subscription: `Owner`, `Billing Code`, and `Application` (for example `Network`, `Cloud operations`, `Logging`). `arlpsu-cloudops` also carries a purpose line in `tenant-and-subscriptions.md`. Only the platform team's own operations go there (Terraform state, cost export, automation).
 
 ## Groups
 
@@ -68,4 +68,4 @@ Set on each subscription: `Owner`, `Billing Code`, and `Application` (for exampl
 - Tamper protection for the logs comes from locked storage immutability, not RBAC. Designed in `logging-design.md`, built under LOG-02.
 - Owner is eligible through PIM for Azure resources. ss.jbt8 holds `AAD_PREMIUM_P2` (checked 2026-12-01). Every user who activates a role needs P2. **Verify** each person before adding them.
 - Without P2, the fallback has no just-in-time access: a standing assignment on a small role-assignable group, Activity Log alerts on role and membership changes, and periodic manual review. Eligible assignments are PIM too, so they are not a fallback.
-- Deferred until someone needs them: NETM (no Azure rights needed per John), log readers, Splunk and Cortex (direct assignments), `arlpsu-shared`.
+- Deferred until someone needs them: NETM (no Azure rights needed per John), log readers, Splunk and Cortex (direct assignments), `arlpsu-cloudops`.

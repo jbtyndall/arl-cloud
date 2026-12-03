@@ -1,6 +1,6 @@
 # Tagging and Naming Standards
 
-Last updated: 2026-12-02
+Last updated: 2026-12-03
 
 Applies to AWS and Azure. Azure resource naming details are in `../azure/docs/naming-and-tagging.md`.
 
@@ -18,12 +18,12 @@ Status: STANDARD, new as of 2026-12-01. Existing AWS resources were not audited 
 
 | Rule | Detail |
 |---|---|
-| Platform | `arlpsu-<function>`: `arlpsu-logarchive`, `arlpsu-network`, `arlpsu-shared` |
+| Platform | `arlpsu-<function>`: `arlpsu-logarchive`, `arlpsu-network`, `arlpsu-cloudops` |
 | ITS workloads | `arl-its-<team>`, created by Kion like any project. Today: `arl-its-infrastructure` (Infrastructure group: Rancher, Splunk, the Exchange witness). The hand-built `arl-its` is being retired. AWS `ARL-ITS` keeps its name |
 | Projects | `arl-<project>`, created by Kion. Kion's naming template must match this before the first project goes through it |
 | Test project | `arl-its-testproject`. A fake research project that tests the Kion workflow. It is not a sandbox |
 
-`arlpsu-shared` holds platform tooling and services that many projects use, run by the platform team (today the Terraform state and the Kion cost export). Project workloads never go there.
+`arlpsu-cloudops` holds the platform team's own operations: Terraform state, the Kion cost export, and later automation. It was named `arlpsu-shared` until 2026-12-03. Renamed because "shared" described who uses it, not what it is. Project workloads never go there.
 
 ## Assignment group names
 
@@ -93,7 +93,7 @@ Description: `Grants the <Role> role in the <Project> Kion project`, for example
 - **Verify** whether the AWS Enterprise Apps need the group at all. If Kion manages the IAM Identity Center assignments itself, the group only needs to reach the Kion Enterprise App, and the name above is final.
 - If the group does have to be assigned to the AWS Enterprise Apps too, those Apps and Kion form a peer set in AIM (see the AIM repo's `decisions/2026-12-01 Peer Apps share groups.md`). A peer set's name cannot match any App, so the groups become `APP-KionCloud-<Project>-<Role>`. Use `KionCloud` for the set.
 - Azure RBAC for the same project is a different mechanism and stays `AZ-`. A project group does not replace it.
-- AWS ARLPSU-LogArchive is Kion-managed (roles `cloudtamer-service-role` and `CT-*`, checked 2026-12-01). The Azure platform subscriptions (`arlpsu-logarchive`, `arlpsu-network`, `arlpsu-shared`) are not, and Kion has no rights in them.
+- AWS ARLPSU-LogArchive is Kion-managed (roles `cloudtamer-service-role` and `CT-*`, checked 2026-12-01). The Azure platform subscriptions (`arlpsu-logarchive`, `arlpsu-network`, `arlpsu-cloudops`) follow the same model: attached to the Kion project "ITS Organization Management" for spend reporting (KION-09, started 2026-12-03), with Kion holding Reader only at `mg-platform`. No Kion cloud access roles or cloud rules apply to them.
 
 ### `AZ-` groups
 

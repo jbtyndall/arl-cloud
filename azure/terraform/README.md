@@ -1,6 +1,6 @@
 # Azure Terraform
 
-Last updated: 2026-12-02
+Last updated: 2026-12-03
 
 Status: The logging root module (`logging/`) was applied 2026-12-02. The foundation was applied to the live ARL tenant on 2026-12-02. Seventeen existing resources were imported, then Terraform created the Kion app, service principal, secret, Owner on `mg-projects`, and the billing role. With `import_existing` set to `false`, `terraform plan` reports no changes. Terraform 1.17.2. `end_date_relative` on the Kion secret is deprecated and warns on every plan. `timeadd(timestamp())` would show a diff on every plan, so the warning stays until a `time_rotating` resource is worth adding. The state is in a remote `azurerm` backend and holds the Kion secret (see State backend, checklist IAC-03).
 
@@ -15,7 +15,7 @@ Rebuilds the Azure foundation described in `../docs/tenant-and-subscriptions.md`
 | `groups.tf` | `AZ-` Entra groups |
 | `role-assignments.tf` | Group role assignments at a management group, eligible (PIM) or active |
 | `tenant-settings.tf` | Default management group and the "require write permission to create management groups" setting |
-| `kion.tf` | Kion app registration, service principal, client secret, Owner on the Kion management group, and the Enrollment account subscription creator billing role |
+| `kion.tf` | Kion app registration, service principal, client secret, Owner on the Kion management group, Reader for Kion on the platform management group (`kion.platform_management_group`), and the Enrollment account subscription creator billing role |
 | `cost-export.tf` | Billing export for Kion (KION-06): `Microsoft.CostManagementExports` registration, resource group, LRS storage account (Entra only, no public blobs, 30-day soft delete), container, `Storage Blob Data Reader` for the Kion service principal and for the `reader_group` (so the operators can check the export files), and a daily AmortizedCost export at the EA billing account. Uses a second `azurerm` provider (`cost_export`) because the main one is bound to `arl-its`. Applied and verified live 2026-12-02 (export Active, Kion reader role present, `plan` clean) |
 
 ## Logging root module
@@ -64,7 +64,7 @@ Copy `config.example.json` to `config.json` (ignored by git) or point at a commi
 | `subscriptions` | New subscriptions by name, each with a `management_group`, optional `subscription_id` (for import), `tags`, and `workload`. Leave `workload` out for imported subscriptions, because the provider cannot read it back and a mismatch forces a replacement |
 | `existing_subscriptions` | Subscriptions Terraform only places in a management group (subscription ID required) |
 | `groups` | Groups with `description`, `role_assignable`, `owners` and `members` (user object IDs), and `assignments` (`role`, `management_group`, `type` of `eligible` or `active`). Eligible assignments need `start` and `end` in UTC. The tenant policy caps eligibility at one year |
-| `kion` | `enabled`, app name, owner object IDs, the management group that gets Owner, secret lifetime in hours, and the billing role definition ID |
+| `kion` | `enabled`, app name, owner object IDs, the management group that gets Owner, optional `platform_management_group` (gets Reader), secret lifetime in hours, and the billing role definition ID |
 | `cost_export` | `enabled`, `subscription_id` and `location` for the storage, resource group, storage account, and container names, `export_name`, `root_folder` (the Kion storage prefix), `shared_key_access`, `reader_group` (optional Entra group that gets Storage Blob Data Reader on the container), `billing_account_scope`, fixed `export_start_date` and `export_end_date`, and `tags`. Needs `kion.enabled` |
 
 ## Run it
@@ -86,7 +86,7 @@ terraform output -raw kion_client_secret
 
 ## State backend
 
-State lives in an `azurerm` backend: storage account `starlpsutfstateprod`, container `tfstate`, key `azure-foundation.tfstate`, in resource group `rg-arlpsu-tfstate-prod` in `arlpsu-shared`. Values are in `backend.hcl` (no secrets). `versions.tf` holds an empty `backend "azurerm" {}` block, so every `init` needs `-backend-config=backend.hcl`.
+State lives in an `azurerm` backend: storage account `starlpsutfstateprod`, container `tfstate`, key `azure-foundation.tfstate`, in resource group `rg-arlpsu-tfstate-prod` in `arlpsu-cloudops`. Values are in `backend.hcl` (no secrets). `versions.tf` holds an empty `backend "azurerm" {}` block, so every `init` needs `-backend-config=backend.hcl`.
 
 Status: built and verified 2026-12-02 (checklist IAC-03). State migrated from local, `plan` showed no changes against the remote state, and the local state files were deleted.
 
@@ -113,7 +113,7 @@ The `plan` must report no changes. `init -migrate-state` empties `terraform.tfst
 
 Troubleshooting:
 
-- **`SubscriptionNotFound` on a subscription you can list.** Found and confirmed 2026-12-02 on `arlpsu-shared`: registering the provider cleared the error. A new subscription has most resource providers unregistered, and the first call to one (here `az storage account check-name`) answers `SubscriptionNotFound` instead of saying so. `az account show --subscription` and `az group list` still work, because the first reads a local cache and the second needs no provider. Check with `az provider show --namespace Microsoft.Storage --subscription <id> --query registrationState -o tsv`. Fix with `az provider register --namespace Microsoft.Storage --subscription <id> --wait`. The backend script does this itself. Expect the same for any other new subscription, including ones Kion creates.
+- **`SubscriptionNotFound` on a subscription you can list.** Found and confirmed 2026-12-02 on `arlpsu-cloudops`: registering the provider cleared the error. A new subscription has most resource providers unregistered, and the first call to one (here `az storage account check-name`) answers `SubscriptionNotFound` instead of saying so. `az account show --subscription` and `az group list` still work, because the first reads a local cache and the second needs no provider. Check with `az provider show --namespace Microsoft.Storage --subscription <id> --query registrationState -o tsv`. Fix with `az provider register --namespace Microsoft.Storage --subscription <id> --wait`. The backend script does this itself. Expect the same for any other new subscription, including ones Kion creates.
 - **403 `KeyBasedAuthenticationNotPermitted` on a new storage account during `apply`.** The azurerm provider polls the blob service with a shared key unless told otherwise, and the account has shared keys off. Fixed 2026-12-02 with `storage_use_azuread = true` on the `cost_export` provider. The account is created before the error, so Terraform taints it. Run `terraform untaint 'azurerm_storage_account.cost_export[0]'` before re-applying, or it plans a destroy and recreate.
 - **"No positional arguments are expected" from `terraform init` in PowerShell.** PowerShell splits `-backend-config=backend.hcl` at the dot. Quote it: `terraform init "-backend-config=backend.hcl"`. Git Bash does not need the quotes. Also confirm you are in `azure/terraform`.
 - **`-o was unexpected at this time` from `az` in PowerShell.** `az` is a `.cmd` file, so `(`, `)`, and `&` in an argument break it. Use JMESPath without parentheses (`[].name`, not `length(@)`).
@@ -144,7 +144,7 @@ Decisions and quirks from the import:
 
 ## Risks
 
-- **Security exception: shared key access is on for `starlpsucostexportprod`.** Decided 2026-12-02 (John, option A). The Cost Management export service writes with a shared key, and the API rejects the export (400, "Key-based authentication is currently disabled") when shared keys are off. The account holds only billing CSVs. Kion reads it through Entra (`Storage Blob Data Reader`), not the keys. Anyone with Owner on `arlpsu-shared` can read the keys, and the state account stays Entra only. The flag is `cost_export.shared_key_access` in the config. Revisit managed identity delivery for the export if Azure Government supports it, and cover the account with the IAC-06 private endpoint. Expect a NIST 800-171 reviewer to ask about this.
+- **Security exception: shared key access is on for `starlpsucostexports`.** Decided 2026-12-02 (John, option A). The Cost Management export service writes with a shared key, and the API rejects the export (400, "Key-based authentication is currently disabled") when shared keys are off. The account holds only billing CSVs. Kion reads it through Entra (`Storage Blob Data Reader`), not the keys. Anyone with Owner on `arlpsu-cloudops` can read the keys, and the state account stays Entra only. The flag is `cost_export.shared_key_access` in the config. Revisit managed identity delivery for the export if Azure Government supports it, and cover the account with the IAC-06 private endpoint. Expect a NIST 800-171 reviewer to ask about this.
 
 - **The cost export works through the API in Azure Government.** `Microsoft.CostManagement/exports@2023-07-01-preview` at the billing account scope was created and read back on 2026-12-02. A manual run wrote a manifest and a CSV to the container the same day. Kion reading it is not yet verified, because its host cannot reach the endpoint through the AWS egress firewall (checklist KION-06).
 - **State holds secrets.** The Kion client secret is in the state file. It belongs in the remote backend below, never in git. Until the migration is done and verified (checklist IAC-03), the state is local.

@@ -17,7 +17,7 @@
   "subscriptions": {
     "arlpsu-logarchive": { "subscription_id": "f0bd3630-f59b-4595-9886-75abdd8a7cd9", "management_group": "mg-platform", "tags": { "created-by": "ss.jbt8", "owner": "ss.jbt8" } },
     "arlpsu-network": { "subscription_id": "ddee1796-d605-49dc-bbcb-6dd5f3f492dc", "management_group": "mg-platform" },
-    "arlpsu-shared": { "subscription_id": "d7727469-363b-47ba-9cca-f2618b95a18e", "management_group": "mg-platform" },
+    "arlpsu-cloudops": { "subscription_id": "d7727469-363b-47ba-9cca-f2618b95a18e", "management_group": "mg-platform", "alias": "arlpsu-shared" },
     "arl-its": { "subscription_id": "e5ec96d6-6453-4562-b9ef-df33b3edcd1e", "management_group": "mg-projects", "tags": { "created-by": "ss.jbt8", "owner": "ss.jbt8" } }
   },
   "existing_subscriptions": {
@@ -49,6 +49,7 @@
     "base_url": "https://kion.arl.psu.edu",
     "owners": ["8f8286f9-8f02-4622-af30-a76bac7064bb"],
     "management_group": "mg-projects",
+    "platform_management_group": "mg-platform",
     "secret_valid_hours": 8760,
     "billing_role_definition_id": "a0bcee42-bf30-4d1b-926a-48d21664ef71"
   },
