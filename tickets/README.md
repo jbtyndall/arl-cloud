@@ -1,0 +1,16 @@
+# Tickets
+
+Records of ITS Service Desk tickets that need to be revisited later: what was asked, what was sent, and what is still open.
+
+## Convention
+
+- One markdown file per ticket, named for the ticket number in lowercase: `it-232444.md`.
+- If a ticket collects attachments or evidence (exports, screenshots, headers), convert it to a folder named for the ticket, with the notes in `README.md` inside it. `aws/govcloud/ses/evidence/` is the precedent.
+- Each file starts with the request, then the reply sent, then what the reply is based on, then open items.
+- Keep secrets, credentials, and personal data out of ticket records.
+
+## Tickets
+
+| Ticket | Subject | Status |
+|---|---|---|
+| [IT-232444](it-232444.md) | Move a locally running web application to ARL cloud | Waiting on requester |
