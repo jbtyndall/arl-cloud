@@ -17,3 +17,4 @@ Records of ITS Service Desk tickets that need to be revisited later: what was as
 | [IT-232444](it-232444.md) | Move a locally running web application to ARL cloud | Waiting on requester |
 | [IT-232569](it-232569/README.md) | Amazon EC2 Instance Retirement from William Laplante (wxl5213) | Waiting on requester. Deadline 2026-12-10 00:05 UTC |
 | [IT-232902](it-232902.md) | ARL Access to our AWS GovCloud web application - Please assign to gov cloud team | Waiting on requester |
+| [IT-233073](it-233073.md) | Repeatable 503 errors when pushing Docker images to Kion AWS ECR | Draft reply, not sent |
