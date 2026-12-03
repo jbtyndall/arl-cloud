@@ -28,7 +28,7 @@ Arguments: a ticket number (for example `it-232444`), optionally followed by the
 4. Create `tickets/<number>.md` with these sections in this order:
    - Title: `# IT-xxxxxx: <short subject>`
    - `Last updated: <date>`
-   - A table with Requester, Opened, Platform, and Status
+   - A table with Ticket (a link in the form `[IT-xxxxxx](https://help.arl.psu.edu/browse/IT-xxxxxx)`), Requester, Opened, Platform, and Status
    - `## Request` (the original text, quoted)
    - `## Reply sent (<date>)` once John confirms the final text, or `## Draft reply` before that
    - `## What the reply is based on` (repo doc paths and the facts taken from them)

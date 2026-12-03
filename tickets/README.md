@@ -6,6 +6,7 @@ Records of ITS Service Desk tickets that need to be revisited later: what was as
 
 - One markdown file per ticket, named for the ticket number in lowercase: `it-232444.md`.
 - If a ticket collects attachments or evidence (exports, screenshots, headers), convert it to a folder named for the ticket, with the notes in `README.md` inside it. `aws/govcloud/ses/evidence/` is the precedent.
+- The header table's first row is a link to the ticket: `https://help.arl.psu.edu/browse/IT-xxxxxx`.
 - Each file starts with the request, then the reply sent, then what the reply is based on, then open items.
 - Keep secrets, credentials, and personal data out of ticket records.
 

@@ -1,9 +1,10 @@
-# IT-232569: Amazon EC2 Instance Retirement from William Laplante (wxl5213)
+# IT-232569: Amazon EC2 Instance Retirement
 
 Last updated: 2026-12-03
 
 | Field | Value |
 |---|---|
+| Ticket | [IT-232569](https://help.arl.psu.edu/browse/IT-232569) |
 | Requester | William Laplante (wxl5213) |
 | Opened | 2026-12-03 |
 | Platform | AWS commercial (account 593010249219, us-east-1) |
