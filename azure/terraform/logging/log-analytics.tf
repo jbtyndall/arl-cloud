@@ -14,6 +14,8 @@ resource "azurerm_management_lock" "logging_resource_group" {
   # replace deletes the lock and its siblings in parallel and Azure rejects the deletes with ScopeLocked.
   depends_on = [
     azurerm_log_analytics_workspace.central,
+    azurerm_storage_account.log_archive,
+    azurerm_storage_management_policy.log_archive,
     azurerm_monitor_action_group.logging,
     azurerm_monitor_activity_log_alert.diagnostic_setting_deleted,
   ]

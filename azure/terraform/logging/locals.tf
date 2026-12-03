@@ -4,6 +4,7 @@ locals {
   azurerm_environment = try(local.config.cloud, "usgovernment") == "usgovernment" ? "usgovernment" : "public"
 
   workspace = local.config.workspace
+  storage   = local.config.storage
   tags      = try(local.config.tags, {})
   alerts    = local.config.alerts
 }

@@ -8,6 +8,14 @@
     "location": "usgovvirginia",
     "interactive_retention_days": 90
   },
+  "storage": {
+    "name": "starlpsulogarchive",
+    "replication_type": "GRS",
+    "retention_days": 365,
+    "immutability_state": "Unlocked",
+    "soft_delete_days": 7,
+    "delete_after_days": 548
+  },
   "alerts": {
     "action_group_name": "ag-arlpsu-logging",
     "short_name": "arlpsu-log",

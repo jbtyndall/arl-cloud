@@ -1,8 +1,8 @@
 # Azure Logging Design
 
-Last updated: 2026-12-02
+Last updated: 2026-12-03
 
-Design for central logging in the `arlpsu-logarchive` subscription (f0bd3630-f59b-4595-9886-75abdd8a7cd9). LOG-01 is built. LOG-02, LOG-04, LOG-05, and LOG-06 build on this doc. Items marked **Verify** were not tested. Status of each item is in `build-checklist.md`.
+Design for central logging in the `arlpsu-logarchive` subscription (f0bd3630-f59b-4595-9886-75abdd8a7cd9). LOG-01 is built and LOG-02 is built unlocked. LOG-04, LOG-05, and LOG-06 build on this doc. Items marked **Verify** were not tested. Status of each item is in `build-checklist.md`.
 
 ## Built
 
@@ -12,6 +12,7 @@ Design for central logging in the `arlpsu-logarchive` subscription (f0bd3630-f59
 | Workspace | `log-arlpsu`, PerGB2018 (pay-as-you-go), 90 days interactive, no daily cap |
 | Workspace ID | `/subscriptions/f0bd3630-f59b-4595-9886-75abdd8a7cd9/resourceGroups/rg-arlpsu-logarchive/providers/Microsoft.OperationalInsights/workspaces/log-arlpsu` |
 | Terraform | `../terraform/logging`, state key `azure-logging.tfstate`, separate from the foundation state that holds the Kion secret (IAC-08) |
+| Evidence storage | `starlpsulogarchive`, GRS, versioning, account-level policy 365 days with protected appends, **Unlocked** (applied 2026-12-03, LOG-02). Lifecycle deletes at 548 days. No cool tier, append blobs cannot be tiered |
 | Tags | `Application`, `Environment`, `Owner`. `Billing Code` is missing until the code is supplied |
 
 Renamed 2026-12-02 to drop the `-prod` token (see `naming-and-tagging.md`). The resource group, workspace, action group, and alert were recreated, which lost nothing because no source sent to the workspace yet. The first apply failed with ScopeLocked because Terraform deleted the lock and its sibling resources in parallel. The lock now has `depends_on` on those resources, so it is destroyed first and created last. Verified after the second apply with `az` reads (names, workspace state, lock, action group receiver, alert scope) and a `terraform plan` with no changes. The resource group had no lock for a few minutes between the two applies. The earlier action group delivery test does not carry over to the new action group and needs a re-test.
@@ -34,7 +35,13 @@ The resource group lock stops accidental deletion. It is not tamper protection, 
 - **Storage account (LOG-02):** the evidence copy, in this subscription, fed by diagnostic settings. The container gets a locked time-based immutability policy of 365 days. A lifecycle rule moves blobs to cool after about 60 days and deletes them at 548 days. This mirrors AWS.
 - **Why two:** an Owner can purge workspace data. A locked policy cannot be shortened or removed, and a container with a locked policy can only be deleted when it is empty.
 - **Lock order:** build with an unlocked policy first. Lock only after the copy is verified, because locking is permanent.
-- **Open:** whether diagnostic settings can write append blobs into a locked container (depends on `allowProtectedAppendWrites`), and whether subscription cancellation can destroy locked data. Do not call this equivalent to S3 Object Lock COMPLIANCE until both are tested.
+- **Tested 2026-12-03 in Azure Government (throwaway account, `rg-arlpsu-logarchive-test`):**
+  - Container policies with `allowProtectedAppendWrites` accept an Azure Monitor diagnostic setting. An Activity Log setting wrote `PT1H.json` as an **append blob** into a pre-created, policy-protected container, kept appending (9,410 to 35,892 bytes), and delete was refused (`BlobImmutableDueToPolicy`). Shared key access was off.
+  - With the flag off, appends are refused. Overwrite and delete of block and append blobs are refused.
+  - A locked 1-day policy works in Gov. After locking: shorten and delete policy fail, `allowProtectedAppendWrites` cannot change, the container cannot be deleted, and the account cannot be deleted (`AccountProtectedFromDeletion`). Appends still work.
+  - **Design change:** diagnostic settings choose their own container names (`insights-activity-logs`, `insights-logs-<category>`). A container the service creates is made **without a container-level policy**.
+  - **Account-level version WORM also tested 2026-12-03 and works** (account with versioning and an account-level policy, unlocked then locked at 1 day): the service auto-created `insights-activity-logs`, the blob inherited protection (delete refused, `BlobImmutableDueToPolicy`), appends kept working (9,410 to 45,666 bytes), and after locking the policy cannot be shortened, `allowProtectedAppendWrites` cannot change, and the account cannot be deleted. This covers containers nobody planned for. Costs: versioning on, set at account creation, incompatible with point-in-time restore, no blob inventory policy, and retention counts from blob creation rather than last append (hourly blobs, so under 1 hour of difference). Not verified: the `azurerm` arguments and whether Terraform can lock it.
+- **Still open:** whether subscription cancellation and the 90-day auto-delete destroy locked data. Microsoft's cancel page says storage goes read-only and data is purged after 30 to 90 days, and does not mention immutable data. Ask Microsoft in writing. Do not call this equal to S3 Object Lock COMPLIANCE until answered. Another gap: an Owner can still stop the feed by editing diagnostic settings.
 
 ### 3. Retention (LOG-06): 365 days
 
@@ -100,6 +107,6 @@ The AWS side differs from what earlier notes said.
 - `aws@arl.psu.edu` has four stale FullAccess grants (crk5070, nag3, ath10, baj10). Confirm they are gone from the directory and remove them (separate ticket).
 - `Billing Code` tag on the resource group and workspace.
 - Gov pricing and measured ingestion volume.
-- `allowProtectedAppendWrites` behavior with diagnostic settings, and locked data on subscription cancellation.
+- Locked data on subscription cancellation (Microsoft answer needed). The append question is answered, see decision 2.
 - Cortex and Splunk sharing one SQS queue.
 - Defender security contact and billing contacts could point at `azure@`. Where each is set today was not checked.
