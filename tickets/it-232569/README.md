@@ -8,7 +8,7 @@ Last updated: 2026-12-03
 | Requester | William Laplante (wxl5213) |
 | Opened | 2026-12-03 |
 | Platform | AWS commercial (ARL-MMO-SEALChallenge, account 593010249219, us-east-1) |
-| Status | Draft. Reply not sent. Instance is already stopped. Retirement event date: 2026-12-10 00:05 UTC |
+| Status | Waiting on requester. Reply sent 2026-12-03. Instance is already stopped. Retirement event date: 2026-12-10 00:05 UTC |
 
 ## Request
 
@@ -26,36 +26,39 @@ Attachments (three AWS Health notification emails for account 593010249219, stor
 - `aws-health-windows-2016-end-of-support.msg`
 - `aws-health-workspaces-applications-windows-2016.msg`
 
-## Draft reply
+## Reply sent (2026-12-03)
 
-Hi William,
+Hey William Laplante,
 
-Short answer: nothing is being terminated. But two of the three emails are about different things, and one of them has a deadline.
+No, AWS won't delete your instance or your work. Here's what the three emails mean:
 
-**1. "Amazon EC2 Instance Retirement" (the urgent one).** This is not about Windows. AWS detected failing hardware under instance i-0a9098451367a29af. AWS will **stop** the instance after 2026-12-10 00:05 UTC (that is 7:05 PM Eastern on December 9). Stopped is not terminated. You can start it again afterward, and your disks are kept. I checked the account and the instance (Dev_2_WS2016NVGaming) is already stopped right now. Your two disks (200 GB system drive and 150 GB second drive) are intact and encrypted, and the instance has an Elastic IP, so its public address will not change when it starts again. The only thing a stop erases is the temporary local drive that some instance types have. That already happened when it was stopped, and it is not where your work should live.
+**Amazon EC2 Instance Retirement:** This is the more urgent one. The physical server under your instance is failing. AWS will turn off the instance (not delete it) on the evening of December 9. When it turns back on, it will automatically move to a new healthy server.
 
-The newest backup image of this instance is from July 28, 2026 (Dev_2_July_2026_Backup). Anything you did since then is not backed up.
+I checked the account, and the instance (Dev_2_WS2016NVGaming) is already turned off. Your two disks are intact, and the instance keeps its public IP address.
 
-What to do before December 9:
-- Make a fresh backup first (an image of the instance, which includes its disks). I can do this now while it is stopped, which is the safest time to do it.
-- Then start the instance. Starting it from a stopped state moves it to healthy hardware and clears the warning. After that you can use it normally.
+The latest backup is from July 28. The best time to take a backup is while the instance is turned off, so I suggest taking one before turning it on.
 
-**2. "End of Support Notice for Windows Server 2016" (not urgent, but real).** Microsoft ends security updates for Windows Server 2016 on January 12, 2027. AWS says there is no impact to existing instances. Your instance keeps running after that date, but it will no longer get security patches. A development box on an unpatched OS is a risk, and ARL has security requirements that this will not meet, so plan to upgrade it. After that date AWS also stops offering new Windows Server 2016 images, so that is the reason to move now.
+**End of Support for Windows Server 2016:** This is separate and related to the operating system. Microsoft will stop sending security updates for this version on January 12, 2027. The instance will keep working after that date, but it won't get security patches. I recommend moving it to a newer Windows Server version, especially since it has a public IP address. This is a separate project from the first one.
 
-**3. "Update Windows Server 2016 WorkSpaces Applications" (probably not you).** This one is about Amazon WorkSpaces Applications (formerly AppStream) image builders and fleets. If you are not using that service, ignore it. If you are, tell me.
+**WorkSpaces Applications:** This is a third project, and it applies to your account too. The image builders, images, and fleets are all on Windows Server 2016 as well. They will keep working after January 12, but AWS won't let you create new ones from the 2016 base image. You'll need to rebuild the ones you still need on a newer Windows Server.
 
-**Moving to a newer Windows Server.** It is possible, and the safe way is to never touch the original until the new one works:
-1. Back up the instance (step 1 above). This is your safety net for the 10 years of work.
-2. Make a test copy of the instance from that backup.
-3. Run the upgrade on the copy, not the original. Windows Server 2016 can be upgraded in place, one version at a time (2016 to 2019 to 2022). AWS publishes a guide for this. Old software and drivers are what usually break, so check your tools and your drone simulation work on the copy.
-4. If the copy works, switch over to it. If it does not, you still have the original.
+**Moving the Dev_2_WS2016NVGaming instance to a newer Windows Server:** Your Windows Server 2016 images appear to have been built from an NVIDIA Gaming PC image, and I couldn't find a current version of it. I suggest NVIDIA's RTX Virtual Workstation image for Windows Server 2025 instead.
 
-The alternative is to build a fresh Windows Server 2022 or 2025 instance and move your files and tools over. That is cleaner but more work, since you have to reinstall everything. With 10 years of accumulated setup, I would try the copy-and-upgrade first.
+That image doesn't support g4dn.2xlarge, which is two generations back. Two similar-sized options (8 vCPUs, 32 GB RAM, 24 GB GPU memory) are available:
 
-I'm happy to do the backup and start the instance for you, or sit down with you and do it together. Which would you prefer? Please let me know soon so we finish before December 9.
+- **g6.2xlarge (NVIDIA L4):** the direct successor to your g4dn's T4. About $0.23/hr (30%) more than the g4dn.
+- **g5.2xlarge (NVIDIA A10G):** about $0.25/hr more than the g6, but with double the GPU memory bandwidth (600 GB/s vs. 300 GB/s).
 
-Thanks,
-John
+Which one you need depends on your workload. Unless you know up front that it's heavily memory-bandwidth-bound, I'd start with the g6.2xlarge and see how it performs.
+
+**What I can do for you, if you're open to it:**
+
+1. Make a fresh backup of the Dev_2_WS2016NVGaming instance and then start it. This will take care of the first email, and everything will be intact.
+2. Build a new Windows Server 2025 instance on a g6.2xlarge or g5.2xlarge (whichever you pick) and attach your second drive from the backup. You'd re-install your tools on it. If you have trouble re-installing or missing files on the C:\ drive, let me know and we can figure it out.
+3. Once you've tested the new instance and confirmed it works, I'd turn off the 2016 instance and move its public IP to the new one. Then I'd recommend deleting the 2016 instance after one more backup. A turned-off instance still costs money for its disks and IP address. You can also keep it if you want to refer back to it quickly.
+4. Look at the WorkSpaces fleets and prepare updated Image Builders.
+
+Let me know, and I'm happy to get started on #1. If you'd rather do it yourself, that's fine too. I would just recommend taking the backup before you turn the instance on.
 
 ## What the reply is based on
 
@@ -74,9 +77,12 @@ John
 
 ## Open items
 
-- Decide who takes a fresh backup of `i-0a9098451367a29af` (John or the requester), then starts the instance. Do both before 2026-12-09. The instance is stopped now, so a backup is consistent.
+- Wait for the requester to reply. If he says go ahead (or the deadline gets close with no answer, John decides), John takes a fresh backup of `i-0a9098451367a29af` and starts the instance, before 2026-12-09. The requester does not touch AWS. Nothing in the account has been changed yet.
+- After the backup, record its image ID here and add a removal step to the cleanup list once the upgrade is done.
 - Confirm with AWS documentation that starting an already-stopped instance clears the retirement event. Check AWS Health after the start.
 - Find out who else uses the other seven instances, and whether the stopped Windows Server 2016 ones need upgrading or deleting (cleanup rule).
-- Verify the in-place upgrade steps against AWS and Microsoft documentation before sending specific instructions.
-- Ask whether the requester uses WorkSpaces Applications.
+- The account does use WorkSpaces Applications (checked 2026-12-03): 5 image builders and 9 or more private images on Windows Server 2016, and 7 fleets (all stopped, including `IIRM_challenge_fleet` and `IIRM_Practice_Fleet`). Those need their own migration to a newer base image before the competition work resumes. This is separate from the EC2 instance. The Server 2016 base images stop being available on 2027-01-12.
+- The instance's AMIs carry AWS Marketplace product code `7abprybbcr7r9q5cxwnflv2kt`, probably the NVIDIA RTX Virtual Workstation Windows Server 2016 image. Not verified. A plain Amazon STIG image will not include that NVIDIA driver, so the upgrade plan has to cover GPU drivers.
+- Marketplace subscriptions in the account (console, 2026-12-03): NVIDIA Gaming PC - Windows Server 2016 (NVIDIA, 2021-04-13), NVIDIA RTX Virtual Workstation for Windows Server 2016, Windows Server 2019, and Ubuntu 18.04 (Ingram Micro, March and April 2021). The requester's images are named `WS2016NVGaming`, so he probably used NVIDIA Gaming PC. The product code `7abprybbcr7r9q5cxwnflv2kt` is not tied to a product. Marketplace spend was $0 from June through November 2026. John found a current NVIDIA listing, "NVIDIA RTX Virtual Workstation - WinServer 2022" (NVIDIA), which is not subscribed yet. Pricing check (2026-12-03, from an AWS assistant summary of the listing, not read by me): $0 per hour software rate on g4dn.xlarge, g5.2xlarge, g6.2xlarge, and g6e.2xlarge. The g4dn.2xlarge rate is not confirmed. Check the listing's rate table before anyone subscribes. EC2 launch wizard (John, 2026-12-03): g4dn.2xlarge was not offered for the 2022 image. g5.2xlarge and g6.2xlarge were. A Windows Server 2025 NVIDIA RTX vWS image also exists (`vgpu21.1-nv-windows-server-2025-vWS-621.40`, ami-08ae8145990d39fe0, created 2026-11-24). The vendor recommends g5.16xlarge or larger for the best experience, which is likely generic guidance. Unknown: whether NVIDIA Gaming PC still has a newer version, and whether AirSim and Unreal behave the same on the RTX vWS driver as on the gaming driver.
+- Latest Amazon STIG images seen 2026-12-03 (us-east-1): `Windows_Server-2022-English-STIG-Full-2026.11.19` (ami-0786f5d056f2c420c) and `Windows_Server-2025-English-STIG-Full-2026.11.19` (ami-0a2dda9c10f5193c0). The instance was built from the requester's own images (`Dev2_rescue_3_6_23`, 2023, from `AirsimDev_WS2016NVGaming`, 2021), not a STIG image.
 - Consider an Outlook reminder for 2026-12-09 and 2027-01-12 (Server 2016 end of support).
