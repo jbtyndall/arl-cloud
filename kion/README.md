@@ -1,6 +1,6 @@
 # Kion
 
-Last updated: 2026-12-02
+Last updated: 2026-12-03
 
 Kion manages cloud accounts and cloud rules across clouds. Nothing beyond what is below has been documented yet.
 
@@ -13,6 +13,7 @@ Kion manages cloud accounts and cloud rules across clouds. Nothing beyond what i
 
 | Doc | Purpose |
 |---|---|
+| `docs/kion-api.md` | How to query and drive the Kion API: auth, the IDs that look alike, the read-only and write calls used so far, and what Kion needs in Azure |
 | `docs/azure-billing-source-setup.md` | Plan for connecting Kion to the Azure Government EA and enabling subscription creation |
 | `../azure/docs/guardrails-and-project-roles.md` | The Azure `ProjectAdmin` role and the Azure Policy baseline Kion projects get. Also records the AWS `CT-ProjectAdmin` role it mirrors |
 
@@ -20,4 +21,4 @@ Kion manages cloud accounts and cloud rules across clouds. Nothing beyond what i
 
 - How Kion is connected to each AWS organization and, later, Azure.
 - What a project, account, and funding source look like in Kion, and the account create/close workflow. The AWS closure side is in `aws/docs/admin-guide/account-closure/aws-account-closure.md`.
-- Kion API access for scripts (see `scripts/README.md`): auth method, who owns the API key, and which endpoints the scripts need.
+- Who owns the Kion API key and how it is rotated. The auth method and endpoints are in `docs/kion-api.md`.

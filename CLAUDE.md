@@ -37,6 +37,12 @@ This file holds rules only. Facts about accounts, profiles, IAM Identity Center,
 - Writes to tenant root settings need elevation John does not hold. The settings resource ignores `body` and `schema_validation_enabled` on purpose.
 - John runs identity, billing, and RBAC writes. Give him the exact command and the expected result.
 
+## Kion API
+
+- Read `kion/docs/kion-api.md` before calling it. The base URL, the IDs that look alike, and the calls that work are there.
+- Use GET calls only unless John approves a write. Say what the write does and how to undo it first.
+- The key is the `KION_API_KEY` environment variable. Never print it, log it, or put it in a file.
+
 ## Tickets and other teams
 
 - Tickets for other teams (Exchange admins, NETM, and so on) are plain language. Say what is needed and why. Never include commands, because John does not hand them out.
