@@ -17,7 +17,7 @@ This document records how ARL's commercial AWS footprint is set up, how to sign 
 
 ## 2. AWS CLI profiles
 
-- Profiles live in `~/.aws/config`. The default profile has no credentials, so every command needs `--profile`.
+- Profiles live in `~/.aws/config`. A copy is kept in the repo at `aws/aws-cli-config.txt`. Refresh it whenever the config changes. The default profile has no credentials, so every command needs `--profile`.
 - All commercial profiles share `sso-session arlpsu-commercial` (start URL `https://arlpsu.awsapps.com/start`). One `aws sso login --profile arlpsu-commercial` covers all of them.
 - All GovCloud profiles share `sso-session arlpsu-govcloud` (start URL `https://start.us-gov-home.awsapps.com/directory/arlpsu`, region `us-gov-west-1`). It is a separate login from commercial.
 - Per-account profiles follow the GovCloud pattern (same session, `AdministratorAccess`). `mmo-sealchallenge-commercial` (ARL-MMO-SEALChallenge, 593010249219) was added 2026-12-03. The previous config is at `~/.aws/config.bak-20261203`.

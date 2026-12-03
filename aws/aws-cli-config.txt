@@ -1,0 +1,157 @@
+[profile arl-its-sandbox-commercial]
+sso_session = arlpsu-commercial
+sso_account_id = 027641672304
+sso_role_name = AdministratorAccess
+region = us-east-1
+[sso-session arl-its-sandbox-commercial]
+sso_start_url = https://arlpsu.awsapps.com/start
+sso_region = us-east-1
+sso_registration_scopes = sso:account:access
+[profile arl-its-sandbox-govcloud]
+sso_session = arlpsu-govcloud
+sso_account_id = 882729674333
+sso_role_name = AdministratorAccess
+region = us-gov-west-1
+[sso-session arl-its-sandbox-govcloud]
+sso_start_url = https://start.us-gov-home.awsapps.com/directory/arlpsu
+sso_region = us-gov-west-1
+sso_registration_scopes = sso:account:access
+[profile gids-nimbus-commercial]
+sso_session = arlpsu-commercial
+sso_account_id = 737138011687
+sso_role_name = AdministratorAccess
+region = us-east-1
+[sso-session gids-nimbus-commercial]
+sso_start_url = https://arlpsu.awsapps.com/start
+sso_region = us-east-1
+sso_registration_scopes = sso:account:access
+[profile gids-nimbus-govcloud]
+sso_session = arlpsu-govcloud
+sso_account_id = 663684808208
+sso_role_name = AdministratorAccess
+region = us-gov-west-1
+[sso-session gids-nimbus-govcloud]
+sso_start_url = https://start.us-gov-home.awsapps.com/directory/arlpsu
+sso_region = us-gov-west-1
+sso_registration_scopes = sso:account:access
+[profile arl-its-govcloud]
+sso_session = arlpsu-govcloud
+sso_account_id = 890884507059
+sso_role_name = AdministratorAccess
+region = us-gov-west-1
+[sso-session arl-its-govcloud]
+sso_start_url = https://start.us-gov-home.awsapps.com/directory/arlpsu
+sso_region = us-gov-west-1
+sso_registration_scopes = sso:account:access
+[profile arl-its-commercial]
+sso_session = arlpsu-commercial
+sso_account_id = 808000717462
+sso_role_name = AdministratorAccess
+region = us-east-1
+[sso-session arl-its-commercial]
+sso_start_url = https://arlpsu.awsapps.com/start
+sso_region = us-east-1
+sso_registration_scopes = sso:account:access
+[profile arlpsu-govcloud]
+sso_session = arlpsu-govcloud
+sso_account_id = 117021256943
+sso_role_name = AdministratorAccess
+region = us-gov-west-1
+[sso-session arlpsu-govcloud]
+sso_start_url = https://start.us-gov-home.awsapps.com/directory/arlpsu
+sso_region = us-gov-west-1
+sso_registration_scopes = sso:account:access
+[profile arlpsu-commercial]
+sso_session = arlpsu-commercial
+sso_account_id = 193147501194
+sso_role_name = AdministratorAccess
+region = us-east-1
+[sso-session arlpsu-commercial]
+sso_start_url = https://arlpsu.awsapps.com/start
+sso_region = us-east-1
+sso_registration_scopes = sso:account:access
+[profile its-kiontest-govcloud]
+sso_session = arlpsu-govcloud
+sso_account_id = 070823635396
+sso_role_name = AdministratorAccess
+region = us-gov-west-1
+[profile mmo-dataarchive-govcloud]
+sso_session = arlpsu-govcloud
+sso_account_id = 149737347476
+sso_role_name = AdministratorAccess
+region = us-gov-west-1
+[profile mmso-oex-communications-govcloud]
+sso_session = arlpsu-govcloud
+sso_account_id = 554608397257
+sso_role_name = AdministratorAccess
+region = us-gov-west-1
+[profile cino-cloudfish-govcloud]
+sso_session = arlpsu-govcloud
+sso_account_id = 220766798508
+sso_role_name = AdministratorAccess
+region = us-gov-west-1
+[profile cms-cta-department-govcloud]
+sso_session = arlpsu-govcloud
+sso_account_id = 663663198261
+sso_role_name = AdministratorAccess
+region = us-gov-west-1
+[profile cino-gds-govcloud]
+sso_session = arlpsu-govcloud
+sso_account_id = 347829638531
+sso_role_name = AdministratorAccess
+region = us-gov-west-1
+[profile its-cloudtamer-govcloud]
+sso_session = arlpsu-govcloud
+sso_account_id = 301228987260
+sso_role_name = AdministratorAccess
+region = us-gov-west-1
+[profile sil-mvp-govcloud]
+sso_session = arlpsu-govcloud
+sso_account_id = 192047905441
+sso_role_name = AdministratorAccess
+region = us-gov-west-1
+[profile ast-modernshipcheck-govcloud]
+sso_session = arlpsu-govcloud
+sso_account_id = 592933692829
+sso_role_name = AdministratorAccess
+region = us-gov-west-1
+[profile gids-dcs-govcloud]
+sso_session = arlpsu-govcloud
+sso_account_id = 016270123306
+sso_role_name = AdministratorAccess
+region = us-gov-west-1
+[profile msa-advmdatainfra-govcloud]
+sso_session = arlpsu-govcloud
+sso_account_id = 494814783226
+sso_role_name = AdministratorAccess
+region = us-gov-west-1
+[profile cino-de-govcloud]
+sso_session = arlpsu-govcloud
+sso_account_id = 072052661768
+sso_role_name = AdministratorAccess
+region = us-gov-west-1
+[profile arlpsu-logarchive-govcloud]
+sso_session = arlpsu-govcloud
+sso_account_id = 233818600262
+sso_role_name = AdministratorAccess
+region = us-gov-west-1
+[profile cms-j9-rag-govcloud]
+sso_session = arlpsu-govcloud
+sso_account_id = 699132915126
+sso_role_name = AdministratorAccess
+region = us-gov-west-1
+[profile mmo-sealchallenge-govcloud]
+sso_session = arlpsu-govcloud
+sso_account_id = 089301394009
+sso_role_name = AdministratorAccess
+region = us-gov-west-1
+[profile gids-basecamp-govcloud]
+sso_session = arlpsu-govcloud
+sso_account_id = 579938454423
+sso_role_name = AdministratorAccess
+region = us-gov-west-1
+[profile mmo-sealchallenge-commercial]
+sso_session = arlpsu-commercial
+sso_account_id = 593010249219
+sso_role_name = AdministratorAccess
+region = us-east-1
