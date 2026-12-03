@@ -7,8 +7,8 @@ Last updated: 2026-12-03
 | Ticket | [IT-232569](https://help.arl.psu.edu/browse/IT-232569) |
 | Requester | William Laplante (wxl5213) |
 | Opened | 2026-12-03 |
-| Platform | AWS commercial (account 593010249219, us-east-1) |
-| Status | Draft. Reply not sent. Deadline: AWS stops the instance after 2026-12-10 00:05 UTC |
+| Platform | AWS commercial (ARL-MMO-SEALChallenge, account 593010249219, us-east-1) |
+| Status | Draft. Reply not sent. Instance is already stopped. Retirement event date: 2026-12-10 00:05 UTC |
 
 ## Request
 
@@ -32,13 +32,13 @@ Hi William,
 
 Short answer: nothing is being terminated. But two of the three emails are about different things, and one of them has a deadline.
 
-**1. "Amazon EC2 Instance Retirement" (the urgent one).** This is not about Windows. AWS detected failing hardware under instance i-0a9098451367a29af. If you do nothing, AWS will **stop** the instance after 2026-12-10 00:05 UTC (that is 7:05 PM Eastern on December 9). Stopped is not terminated. You can start it again afterward, and your disks (EBS volumes) are kept. Because the hardware is degrading, the instance could get slow or become unreachable before then, so I would not wait.
+**1. "Amazon EC2 Instance Retirement" (the urgent one).** This is not about Windows. AWS detected failing hardware under instance i-0a9098451367a29af. AWS will **stop** the instance after 2026-12-10 00:05 UTC (that is 7:05 PM Eastern on December 9). Stopped is not terminated. You can start it again afterward, and your disks are kept. I checked the account and the instance (Dev_2_WS2016NVGaming) is already stopped right now. Your two disks (200 GB system drive and 150 GB second drive) are intact and encrypted, and the instance has an Elastic IP, so its public address will not change when it starts again. The only thing a stop erases is the temporary local drive that some instance types have. That already happened when it was stopped, and it is not where your work should live.
+
+The newest backup image of this instance is from July 28, 2026 (Dev_2_July_2026_Backup). Anything you did since then is not backed up.
 
 What to do before December 9:
-- Make a backup of the instance first (an image of the instance, which includes its disks). I can do this for you, or walk you through it.
-- Then stop and start the instance yourself. This moves it to healthy hardware and clears the warning. A reboot is not enough. It has to be a stop and a start.
-- One thing that can bite you: anything stored on "instance store" (temporary) drives is erased on a stop. EBS drives are kept. Check whether the instance has any temporary drives and copy off anything you care about. If you aren't sure, tell me and I'll check.
-- The instance's public IP address may change after a stop and start unless it has an Elastic IP. The private address stays the same.
+- Make a fresh backup first (an image of the instance, which includes its disks). I can do this now while it is stopped, which is the safest time to do it.
+- Then start the instance. Starting it from a stopped state moves it to healthy hardware and clears the warning. After that you can use it normally.
 
 **2. "End of Support Notice for Windows Server 2016" (not urgent, but real).** Microsoft ends security updates for Windows Server 2016 on January 12, 2027. AWS says there is no impact to existing instances. Your instance keeps running after that date, but it will no longer get security patches. A development box on an unpatched OS is a risk, and ARL has security requirements that this will not meet, so plan to upgrade it. After that date AWS also stops offering new Windows Server 2016 images, so that is the reason to move now.
 
@@ -52,7 +52,7 @@ What to do before December 9:
 
 The alternative is to build a fresh Windows Server 2022 or 2025 instance and move your files and tools over. That is cleaner but more work, since you have to reinstall everything. With 10 years of accumulated setup, I would try the copy-and-upgrade first.
 
-I'm happy to do the backup and the stop and start for you, or sit down with you and do it together. Which would you prefer? Please let me know soon so we finish before December 9.
+I'm happy to do the backup and start the instance for you, or sit down with you and do it together. Which would you prefer? Please let me know soon so we finish before December 9.
 
 Thanks,
 John
@@ -64,15 +64,19 @@ John
   - End of Support Notice for Windows Server 2016 (`AWS_EC2_PLANNED_LIFECYCLE_EVENT`): Microsoft EOS 2027-01-12, AWS-provided Server 2016 AMIs unavailable after that date, no impact to existing instances or custom AMIs, in-place upgrade or migration recommended.
   - WorkSpaces Applications Windows Server 2016 notice (`AWS_WORKSPACES_PLANNED_LIFECYCLE_EVENT`): applies only to WorkSpaces Applications image builders, images, and fleets.
 - Shared responsibility (project technical contacts patch and back up what is in their account): `aws/docs/getting-started.md`, as used in IT-232444.
-- Not checked: the account itself (the `.msg` files were read as text only). 593010249219 does not appear in the repo docs, and the `arlpsu-commercial` SSO token would not authenticate on 2026-12-03, so I did not confirm the account name, the instance's volumes, whether it has instance-store drives, or whether it has an Elastic IP. I also did not verify the AWS in-place upgrade guide or the 2016 to 2019 to 2022 upgrade path against current documentation.
+- Live account checks on 2026-12-03, read-only, with profile `mmo-sealchallenge-commercial` (account 593010249219, `ARL-MMO-SEALChallenge`, ACTIVE, created in the organization, root email `aws+ARL-MMO-SEALChallenge@arl.psu.edu`):
+  - `i-0a9098451367a29af` is `Dev_2_WS2016NVGaming`, g4dn.2xlarge, Windows, state `stopped`, last launched 2026-10-09, with a pending `instance-stop` event not before 2026-12-10T00:05:00Z.
+  - Two EBS volumes, both encrypted gp2: `vol-0d2b74665898bd0ef` (200 GB, `/dev/sda1`) and `vol-05de558e471f129ce` (150 GB, `xvdf`).
+  - Elastic IP 34.194.91.82 is associated with the instance.
+  - Self-owned images include `Dev_2_July_2026_Backup` (2026-07-28) and `Dev_2_March_11_Backup_Image` (2026-03-11). The account has 14 snapshots. I did not check which volumes those images contain.
+  - Seven other instances exist, all stopped, mostly Windows Server 2016 era (names include `Dev_1_WS2016NVGaming`, `Defunct_Dev_2_WS2016NVGaming`, and a NICE DCV session manager broker and host).
+- Not checked: whether the instance-store drive on this instance type held anything, the contents of the backup images, or the AWS in-place upgrade guide and the 2016 to 2019 to 2022 upgrade path against current documentation. The `.msg` files were read as text only.
 
 ## Open items
 
-- Confirm the account: look up 593010249219 in the commercial organization (name, owner, linked to ARL-MMO-SEALChallenge) and record it here. Needs `! aws sso login --profile arlpsu-commercial` to work first.
-- Inspect instance i-0a9098451367a29af: volume types, any instance-store volumes, Elastic IP, current status checks, and whether a backup exists.
-- Decide who takes the backup and does the stop and start (John or the requester). Do both before 2026-12-09.
+- Decide who takes a fresh backup of `i-0a9098451367a29af` (John or the requester), then starts the instance. Do both before 2026-12-09. The instance is stopped now, so a backup is consistent.
+- Confirm with AWS documentation that starting an already-stopped instance clears the retirement event. Check AWS Health after the start.
+- Find out who else uses the other seven instances, and whether the stopped Windows Server 2016 ones need upgrading or deleting (cleanup rule).
 - Verify the in-place upgrade steps against AWS and Microsoft documentation before sending specific instructions.
 - Ask whether the requester uses WorkSpaces Applications.
-- After the stop and start, check the retirement event cleared in AWS Health.
 - Consider an Outlook reminder for 2026-12-09 and 2027-01-12 (Server 2016 end of support).
-- Check whether other instances in the account are on Windows Server 2016.

@@ -1,6 +1,6 @@
 # Commercial Payer Account and IAM Identity Center
 
-Last updated: 2026-11-25
+Last updated: 2026-12-03
 
 This document records how ARL's commercial AWS footprint is set up, how to sign in to it from the command line, and the status of the CFO billing and Marketplace access work.
 
@@ -20,6 +20,8 @@ This document records how ARL's commercial AWS footprint is set up, how to sign 
 - Profiles live in `~/.aws/config`. The default profile has no credentials, so every command needs `--profile`.
 - All commercial profiles share `sso-session arlpsu-commercial` (start URL `https://arlpsu.awsapps.com/start`). One `aws sso login --profile arlpsu-commercial` covers all of them.
 - All GovCloud profiles share `sso-session arlpsu-govcloud` (start URL `https://start.us-gov-home.awsapps.com/directory/arlpsu`, region `us-gov-west-1`). It is a separate login from commercial.
+- Per-account profiles follow the GovCloud pattern (same session, `AdministratorAccess`). `mmo-sealchallenge-commercial` (ARL-MMO-SEALChallenge, 593010249219) was added 2026-12-03. The previous config is at `~/.aws/config.bak-20261203`.
+- If the shell has `AWS_REGION` or `AWS_DEFAULT_REGION` set to `us-gov-west-1`, it overrides the profile region and every commercial call fails with `InvalidClientTokenId`, even after a good login. Pass `--region us-east-1` on commercial commands, or unset the variable.
 - On 2026-11-25 the `arl-its-commercial`, `arl-its-sandbox-commercial`, and `gids-nimbus-commercial` profiles were moved onto the shared commercial session. The previous config is at `~/.aws/config.bak-20261125`. The old per-profile `[sso-session ...]` blocks are still in the file and are unused.
 
 ## 3. IAM Identity Center
