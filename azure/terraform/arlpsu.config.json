@@ -68,5 +68,16 @@
     "export_start_date": "2026-12-03T00:00:00Z",
     "export_end_date": "2036-12-31T00:00:00Z",
     "tags": { "Owner": "ss.jbt8", "Application": "Cost exports" }
+  },
+  "activity_log_policy": {
+    "enabled": true,
+    "management_group": "mg-arlpsu",
+    "definition_name": "dine-activity-log-central",
+    "assignment_name": "dine-activity-log",
+    "setting_name": "diag-activity-log-arlpsu",
+    "location": "usgovvirginia",
+    "workspace_id": "/subscriptions/f0bd3630-f59b-4595-9886-75abdd8a7cd9/resourceGroups/rg-arlpsu-logarchive/providers/Microsoft.OperationalInsights/workspaces/log-arlpsu",
+    "storage_account_id": "/subscriptions/f0bd3630-f59b-4595-9886-75abdd8a7cd9/resourceGroups/rg-arlpsu-logarchive/providers/Microsoft.Storage/storageAccounts/starlpsulogarchive",
+    "categories": ["Administrative", "Security", "ServiceHealth", "Alert", "Recommendation", "Policy", "Autoscale", "ResourceHealth"]
   }
 }
