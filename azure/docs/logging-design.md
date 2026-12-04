@@ -124,7 +124,7 @@ Current Entra settings (read 2026-12-02): `arlpsu-auditlogs` sends `AuditLogs` t
 4. LOG-02 stays unlocked until LOG-05 verifies too. IAM-11 (break-glass sign-in alert) can now build on `SigninLogs`.
 5. Cost: read non-interactive and service principal volume over a week, then fill in decision 6.
 
-#### LOG-05 build record (2026-12-04, applied, delivery not yet verified)
+#### LOG-05 build record (2026-12-04, done, verified live)
 
 **Decisions (John, 2026-12-04).** Custom DeployIfNotExists definition instead of the built-in, because the built-in (`2465583e-4e78-4c15-b6be-a36cbc7c8b0f`, verified present in Azure Government) sends to a workspace only and decision 2 needs the storage copy. Terraform lives in the main root `../terraform` (policy at `mg-arlpsu` is tenant level), not in `../terraform/logging`.
 
@@ -137,7 +137,26 @@ Current Entra settings (read 2026-12-02): `arlpsu-auditlogs` sends `AuditLogs` t
 - Management group `policy state list` returned nothing while the subscription-level queries worked. Use the subscription scope when checking compliance.
 - The resource group lock blocks deleting these role assignments and the custom role later.
 
-**Still to verify.** `AzureActivity` rows per subscription in `log-arlpsu`, and an `insights-activity-logs` container with blobs in `starlpsulogarchive`. Neither existed about 10 minutes after the settings were created. New settings took 43 minutes or more to deliver for Entra.
+**Delivery check (2026-12-04, read live).**
+- `terraform plan` in `azure/terraform` reports no changes.
+- At 16:01 UTC (11:01 EST), 39 minutes after the settings were created, `AzureActivity` had 1 row each for `arlpsu-cloudops` and `arl-its` (both at 15:22 UTC) and nothing for `arl-hub-sub`, `arlpsu-network`, or `arlpsu-logarchive`. The container `insights-activity-logs` existed with 2 blobs (`arlpsu-cloudops`, `arl-its`). The three silent subscriptions each had 17 to 24 Activity Log events in the same window, including the `diagnosticSettings/write` and the DINE `Succeeded`, so the silence was not a lack of events.
+- At 16:21 UTC (11:21 EST) the container had blobs for all five subscriptions, created between 16:10 and 16:16 UTC (about 50 to 55 minutes after the settings). No one touched any setting before then, and John ran no `az rest` PUT, so storage delivery starts on its own.
+- **Portal save on `arl-hub-sub` (16:20 UTC, 11:20 EST).** John saved the setting twice in the portal (untick `ResourceHealth`, save, re-tick, save). He meant to do it on `arlpsu-logarchive`, but the Activity Log shows both writes (`diagnosticSettings/write`, 16:20:42 and 16:20:47 UTC) on `arl-hub-sub`, and `arlpsu-logarchive` has no events after 16:00 UTC. Read back live afterward, `arl-hub-sub` has all 8 categories, the workspace, and the archive account (two INFO writes, no net change). This was wrongly recorded earlier as an untouched control.
+- **The workspace started delivering for `arl-hub-sub` at the moment of that save.** Its first `AzureActivity` row is the 16:20:42 UTC write itself, and it had 6 rows by 16:30 UTC. Before the save it had none, 58 minutes after the setting was created. This matches the Entra stall (data within minutes of a portal edit and Save). One subscription is not proof, but the timing is exact.
+- At 17:01 UTC (12:01 EST) `arlpsu-network` and `arlpsu-logarchive` (never touched) still have no rows, and `arlpsu-cloudops` and `arl-its` (never touched) are stuck at 1 row each, from 15:22 UTC.
+
+**Result (2026-12-04, 12:46 EST, 17:46 UTC): all five subscriptions have rows in `log-arlpsu`.**
+- Writes made to the setting to start workspace delivery (each an identical write, no net change; all INFO): `arl-hub-sub` portal save twice at 16:20 UTC (11:20 EST); `arlpsu-network` identical `az rest` PUT at 17:04 UTC; `arlpsu-logarchive` portal save twice at 17:20 UTC; `arlpsu-cloudops` PUT at 17:23 UTC; `arl-its` PUT at about 17:23 UTC. The PUT is the same URL, API version `2021-05-01-preview`, and body as the live setting.
+- Rows now: `arl-hub-sub` 6, `arlpsu-logarchive` 4, `arl-its` 3, `arlpsu-cloudops` 3, `arlpsu-network` 2. Most rows are the write events themselves. `arl-hub-sub` also has a later, unrelated event (16:30 UTC, `LISTACCOUNTSAS`), which shows delivery continues after the nudge.
+- `arlpsu-network` showed no rows 90 seconds after its PUT and had rows by 17:21 UTC, so ingestion lag after the write is somewhere between 1.5 and 17 minutes. It was not narrowed further.
+- Events before the write are not backfilled. The workspace holds nothing from before each subscription's write. Those earlier events exist only in the archive blobs.
+- `terraform plan` was clean at 16:01 UTC. The writes above touched only the policy-deployed settings, which Terraform does not manage, so it was not rerun.
+
+**Findings (stall, 2026-12-04).**
+- The policy-deployed setting delivered to storage on its own about 50 to 55 minutes after creation, on all five subscriptions. It delivered to the workspace on none of them until something wrote to the setting. A portal save and an identical `az rest` PUT both worked. This matches the Entra stall in the LOG-04 findings.
+- The policy only creates the setting. It does not know whether data flows. Every new subscription that gets the setting from `dine-activity-log` may sit silent in the workspace until it is written to. This needs the silent-source alert in LOG-07, and KION-02 should include the write (with the provider registrations) when it onboards a subscription.
+- The portal's Subscription dropdown on Export Activity Logs may not match the subscription that was meant. John's first save went to `arl-hub-sub`. Check the Activity Log for the `diagnosticSettings/write` event to confirm which subscription was changed.
+- Cause is still unproven. Worth asking Microsoft, together with the Entra case.
 
 **Findings (2026-12-04).**
 - The built-in Activity Log policy (`2465583e-4e78-4c15-b6be-a36cbc7c8b0f`) sends to a workspace only, so the evidence copy needed a custom definition.
@@ -148,7 +167,7 @@ Current Entra settings (read 2026-12-02): `arlpsu-auditlogs` sends `AuditLogs` t
 - `az policy state list --management-group` returned nothing while the same query per subscription worked.
 - The `diagnosticSettingsCategories` endpoint rejects a subscription scope in Gov. The category list is copied from the built-in, and the successful deployments show it was accepted.
 
-**Next step (resume here).** About an hour after 15:22 UTC on 2026-12-04, check (1) `AzureActivity` rows per subscription in `log-arlpsu` (the Log Analytics query through `az rest` is in the LOG-04 findings above), (2) that an `insights-activity-logs` container with blobs exists in `starlpsulogarchive` (John's `Storage Blob Data Reader` assignment is still in place), and (3) that `terraform plan` in `azure/terraform` is clean. If rows and blobs arrive, mark LOG-05 and POL-10 Done, then decide whether to test the `mg-arlpsu` management group setting (the design doc says it misses events without a `hierarchy` property and can duplicate, so it is not built). If nothing arrives after several hours, compare against the Entra stall (portal edit and save) before changing code.
+**Next step (resume here).** LOG-05 and POL-10 are Done. Open follow-ups: (1) decide whether to test a diagnostic setting on `mg-arlpsu`. Management group scope operations (role and policy assignment changes at `mg-arlpsu`) may not reach the workspace through the subscription settings, and LOG-07 needs them. This was not checked. The design reasons against building it (misses events without a `hierarchy` property, can duplicate) still stand until a test shows the gap is real. (2) LOG-02: the immutability policy is still unlocked. Locking it is permanent and needs John's approval, now that LOG-04 and LOG-05 data lands. (3) LOG-07: the silent-source alert, one source at a time, and an alert for settings deleted on each subscription. (4) KION-02: register `Microsoft.Insights` and `Microsoft.PolicyInsights`, then write the setting once and confirm rows.
 
 **Assumptions as first built (resolved above except the categories).**
 - The `diagnosticSettingsCategories` call does not work for a subscription in Gov, so the category list is copied from the built-in and untested.
