@@ -18,7 +18,7 @@ Two kinds of logs flow to one place, the `arlpsu-logarchive` subscription. Each 
 | Entra logs | Microsoft Entra ID (tenant level) | One diagnostic setting, `diag-entra-log-arlpsu`, 12 log categories. Built in Terraform in `terraform/logging/entra-diagnostics.tf` | LOG-04 |
 | Activity Log | The five subscriptions | One diagnostic setting per subscription, `diag-activity-log-arlpsu`, 8 categories. The policy `dine-activity-log` at `mg-arlpsu` deploys it (DeployIfNotExists). Defined in `terraform/activity-log-policy.tf` | LOG-05, POL-10 |
 
-The Activity Log is one setting per subscription, not one on the management group. A management group setting misses events that have no `hierarchy` property and creates duplicates (`logging-design.md`, the LOG-05 row in the decisions table).
+The Activity Log is one setting per subscription. The management group `mg-arlpsu` also has its own setting, `diag-mg-activity-log-arlpsu` (LOG-07), because changes made at management group scope do not reach the subscription settings. It can duplicate some subscription events (`logging-design.md`, LOG-07 build record).
 
 The alert `alert-logging-diagnostic-setting-deleted` watches for someone deleting a diagnostic setting in `arlpsu-logarchive`. It emails the shared mailbox `azure@arl.psu.edu` through an action group. Settings on other subscriptions have no alert yet (LOG-07).
 
