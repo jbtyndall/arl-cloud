@@ -23,6 +23,9 @@ This file holds rules only. Facts about accounts, profiles, IAM Identity Center,
 
 - Commands John runs in Git Bash get the first attempt right. Prefix any `az` command whose arguments start with `/` (scopes, resource IDs, `--ids`) with `MSYS_NO_PATHCONV=1`. Git Bash otherwise rewrites the path and the call fails with MissingSubscription.
 - `az role assignment delete` does not find assignments at `/` or at management group scope. Delete by ID with `az rest --method delete ... api-version=2022-04-01`.
+- `az` commands sometimes hide state that the REST API returns. `az storage blob show` and `list` report `immutabilityPolicy: null` for blobs that have a WORM policy. To check a blob's immutability, read the `x-ms-immutability-policy-*` headers with `az rest --method head --resource https://storage.azure.com --url <blob URL> --verbose`. When a CLI command returns null or empty for something that should exist, confirm with `az rest` before reporting it missing. See `azure/docs/logging-design.md` (LOG-04 findings).
+- A `CanNotDelete` lock on a resource group also blocks deleting role assignments and other child resources (`ScopeLocked`). Before giving John a delete command, check for locks on the scope and say so.
+- Do not let `az` install extensions mid-command (`az monitor log-analytics query` prompts and fails non-interactively). Query Log Analytics with `az rest --resource https://api.loganalytics.us` against `/v1/workspaces/<customerId>/query`.
 - Give one command per step, with the known fixes already in it. Do not hand John a command you expect to fail and then a fallback.
 - Read-only checks go through `scripts/azure/Get-AzureRbacState.ps1`, not `az rest` with `&` or `( )` in the URL.
 

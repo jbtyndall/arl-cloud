@@ -21,6 +21,23 @@
     "short_name": "arlpsu-log",
     "email": "azure@arl.psu.edu"
   },
+  "entra_diagnostics": {
+    "setting_name": "diag-entra-log-arlpsu",
+    "categories": [
+      "SignInLogs",
+      "AuditLogs",
+      "NonInteractiveUserSignInLogs",
+      "ServicePrincipalSignInLogs",
+      "ManagedIdentitySignInLogs",
+      "ProvisioningLogs",
+      "RiskyUsers",
+      "UserRiskEvents",
+      "RiskyServicePrincipals",
+      "ServicePrincipalRiskEvents",
+      "RiskyAgents",
+      "AgentRiskEvents"
+    ]
+  },
   "tags": {
     "Application": "Logging",
     "Environment": "prod",
