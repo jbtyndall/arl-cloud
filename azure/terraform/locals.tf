@@ -49,6 +49,13 @@ locals {
 
   cost_export_enabled      = try(local.config.cost_export.enabled, false)
   cost_export_reader_group = try(local.config.cost_export.reader_group, null)
+
+  activity_log_policy_enabled = try(local.config.activity_log_policy.enabled, false)
+
+  activity_log_policy_role_definition_ids = [
+    "/providers/microsoft.authorization/roleDefinitions/749f88d5-cbae-40b8-bcfc-e573ddc772fa",
+    "/providers/microsoft.authorization/roleDefinitions/92aaf0da-9dab-42b6-94a3-d43ce8d16293",
+  ]
 }
 
 resource "terraform_data" "validate_config" {
@@ -84,6 +91,10 @@ resource "terraform_data" "validate_config" {
     precondition {
       condition     = !local.cost_export_enabled || local.kion_enabled
       error_message = "cost_export grants the Kion service principal read access, so kion.enabled must be true."
+    }
+    precondition {
+      condition     = !local.activity_log_policy_enabled || contains(local.management_group_names, local.config.activity_log_policy.management_group)
+      error_message = "activity_log_policy.management_group is not in management_groups."
     }
   }
 }

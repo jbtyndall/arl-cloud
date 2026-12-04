@@ -64,5 +64,16 @@
     "export_start_date": "2026-01-01T00:00:00Z",
     "export_end_date": "2036-12-31T00:00:00Z",
     "tags": { "Owner": "<owner>", "Application": "Cost exports" }
+  },
+  "activity_log_policy": {
+    "enabled": true,
+    "management_group": "mg-arlpsu",
+    "definition_name": "dine-activity-log-central",
+    "assignment_name": "dine-activity-log",
+    "setting_name": "diag-activity-<workspace>",
+    "location": "usgovvirginia",
+    "workspace_id": "/subscriptions/<log archive subscription id>/resourceGroups/<resource group>/providers/Microsoft.OperationalInsights/workspaces/<workspace>",
+    "storage_account_id": "/subscriptions/<log archive subscription id>/resourceGroups/<resource group>/providers/Microsoft.Storage/storageAccounts/<storage account>",
+    "categories": ["Administrative", "Security", "ServiceHealth", "Alert", "Recommendation", "Policy", "Autoscale", "ResourceHealth"]
   }
 }

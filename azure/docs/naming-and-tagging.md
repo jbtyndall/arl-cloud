@@ -1,6 +1,6 @@
 # Azure Naming and Tagging
 
-Last updated: 2026-12-03
+Last updated: 2026-12-04
 
 Cloud-wide rules (subscription names, group names, tag keys) are in `../../docs/tagging-and-naming.md`. This doc covers Azure resources.
 
@@ -23,22 +23,24 @@ Format: `<type>-<area>-<workload>[-<env>]`
 
 - `<type>` is the resource type abbreviation below.
 - `<area>` is `its` for ITS-run resources or the project name.
-- `<env>` is `test` or `dev`, and only when a prod twin of that resource exists. Prod carries no token. The `Environment` tag records it. Changed 2026-12-02: everything in the platform subscriptions is prod, so the token added nothing. The examples below that end in `-prod` predate this change.
+- `<env>` is `test` or `dev`, and only when a prod twin of that resource exists. Prod carries no token. The `Environment` tag records it. Changed 2026-12-02: everything in the platform subscriptions is prod, so the token added nothing.
 - No region token. ARL uses one region today (US Gov Virginia). Add one only when a second region exists, and then add it everywhere.
 
 | Resource | Prefix | Example |
 |---|---|---|
-| Resource group | `rg-` | `rg-its-arlex-prod` |
-| Virtual network | `vnet-` | `vnet-its-shared-prod` |
-| Subnet | `snet-` | `snet-its-shared-prod-mgmt` |
-| Network security group | `nsg-` | `nsg-its-shared-prod-mgmt` |
-| Route table | `rt-` | `rt-its-shared-prod` |
+| Resource group | `rg-` | `rg-its-arlex` |
+| Virtual network | `vnet-` | `vnet-its-shared` |
+| Subnet | `snet-` | `snet-its-shared-mgmt` |
+| Network security group | `nsg-` | `nsg-its-shared-mgmt` |
+| Route table | `rt-` | `rt-its-shared` |
 | Virtual machine | `vm-` | `vm-its-rancher01` |
 | Log Analytics workspace | `log-` | `log-arlpsu` |
-| Key vault | `kv-` | `kv-its-prod` |
-| Storage account | `st` plus no hyphens | `stitsarlexprod` |
+| Key vault | `kv-` | `kv-its` |
+| Azure Monitor action group | `ag-` | `ag-arlpsu-logging` |
+| Storage account | `st` plus no hyphens | `stitsarlex` |
 
-- Prefixes follow Microsoft's published abbreviations. **Verify** each against the current list before the first deployment.
+- Prefixes are the abbreviations from Microsoft's Cloud Adoption Framework (CAF) list: [Abbreviation recommendations for Azure resources](https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/azure-best-practices/resource-abbreviations). Checked against the page on 2026-12-04: `rg`, `vnet`, `snet`, `nsg`, `rt`, `vm`, `log`, `kv`, `st`, `mg`, and `ag` all match. Look a new resource type up on that page before inventing a prefix.
+- The CAF list has no entry for Azure Monitor alert rules, so ours use `alert-` (`alert-logging-diagnostic-setting-deleted`). It lists Azure Policy definitions as "descriptive", which is why ours read `dine-activity-log-central`.
 - Storage account names allow only lowercase letters and numbers, 3 to 24 characters, and must be globally unique. **Verify** the limits.
 - VNet names for the shared network keep the `its-*` area so they mirror the AWS VPC names, even though they live in `arlpsu-network`.
 - Do not copy Planet's names (`rg-avd-prod-usgovvirginia-compute`). They carry a region token and an AVD workload that does not exist.

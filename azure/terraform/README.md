@@ -17,6 +17,7 @@ Rebuilds the Azure foundation described in `../docs/tenant-and-subscriptions.md`
 | `tenant-settings.tf` | Default management group and the "require write permission to create management groups" setting |
 | `kion.tf` | Kion app registration, service principal, client secret, Owner on the Kion management group, Reader for Kion on the platform management group (`kion.platform_management_group`), and the Enrollment account subscription creator billing role |
 | `cost-export.tf` | Billing export for Kion (KION-06): `Microsoft.CostManagementExports` registration, resource group, LRS storage account (Entra only, no public blobs, 30-day soft delete), container, `Storage Blob Data Reader` for the Kion service principal and for the `reader_group` (so the operators can check the export files), and a daily AmortizedCost export at the EA billing account. Uses a second `azurerm` provider (`cost_export`) because the main one is bound to `arl-its`. Applied and verified live 2026-12-02 (export Active, Kion reader role present, `plan` clean) |
+| `activity-log-policy.tf` | Activity Log to the central workspace and `starlpsulogarchive` on every subscription (LOG-05, POL-10): custom DeployIfNotExists definition and assignment at `mg-arlpsu`, `Monitoring Contributor` at the management group and `Log Analytics Contributor` on `log-arlpsu` for the assignment identity. Also `ARL-LogArchive-DiagnosticWriter`, a custom role with only `listkeys/action`, on `starlpsulogarchive` for the assignment identity (Azure checks it on the destination). Applied 2026-12-04, settings on all five subscriptions read back live, delivery not yet verified. Existing subscriptions need a remediation task after the apply, and the subscriptions need `Microsoft.Insights` and `Microsoft.PolicyInsights` registered first |
 
 ## Logging root module
 
@@ -67,6 +68,7 @@ Copy `config.example.json` to `config.json` (ignored by git) or point at a commi
 | `groups` | Groups with `description`, `role_assignable`, `owners` and `members` (user object IDs), and `assignments` (`role`, `management_group`, `type` of `eligible` or `active`). Eligible assignments need `start` and `end` in UTC. The tenant policy caps eligibility at one year |
 | `kion` | `enabled`, app name, owner object IDs, the management group that gets Owner, optional `platform_management_group` (gets Reader), secret lifetime in hours, and the billing role definition ID |
 | `cost_export` | `enabled`, `subscription_id` and `location` for the storage, resource group, storage account, and container names, `export_name`, `root_folder` (the Kion storage prefix), `shared_key_access`, `reader_group` (optional Entra group that gets Storage Blob Data Reader on the container), `billing_account_scope`, fixed `export_start_date` and `export_end_date`, and `tags`. Needs `kion.enabled` |
+| `activity_log_policy` | `enabled`, `management_group` (assignment scope), `definition_name`, `assignment_name`, `setting_name` (the diagnostic setting created on each subscription), `location`, `workspace_id`, `storage_account_id`, and `categories` |
 
 ## Run it
 

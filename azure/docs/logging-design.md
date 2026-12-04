@@ -64,7 +64,7 @@ The resource group lock stops accidental deletion. It is not tamper protection, 
 | Path | Needs from the workspace |
 |---|---|
 | LOG-04 Entra | One tenant setting `diag-entra-log-arlpsu` (decided 2026-12-03), sending to the workspace and `starlpsulogarchive`. 12 categories: sign-in, audit, non-interactive, service principal, managed identity, provisioning, the four user and service principal risk categories, and `RiskyAgents` and `AgentRiskEvents`. Then remove the two settings that point at `arl-hub-sub`. Code is `../terraform/logging/entra-diagnostics.tf`. Skipped on purpose: `MicrosoftGraphActivityLogs` (high volume), `ADFSSignInLogs`, `MicrosoftServicePrincipalSignInLogs` |
-| LOG-05 Activity Log (POL-10) | The workspace ID as a policy parameter. One setting per subscription, because a management group setting misses events with no `hierarchy` property. Overlap causes duplicates. The DINE managed identity needs write rights on the workspace |
+| LOG-05 Activity Log (POL-10) | Decided 2026-12-04: a custom DINE definition (the built-in 2465583e supports a workspace only, so it would skip the evidence copy), built in the main root. The workspace ID as a policy parameter. One setting per subscription, because a management group setting misses events with no `hierarchy` property. Overlap causes duplicates. The DINE managed identity needs write rights on the workspace |
 | DEF continuous export | The workspace ID. Continuous export is GA in Azure Government |
 
 No data collection rule is needed. Create one only for agent-based VM logs.
@@ -123,6 +123,57 @@ Current Entra settings (read 2026-12-02): `arlpsu-auditlogs` sends `AuditLogs` t
 3. Ask Microsoft why a new Entra setting stalls, if it recurs. Check live state after any Terraform change.
 4. LOG-02 stays unlocked until LOG-05 verifies too. IAM-11 (break-glass sign-in alert) can now build on `SigninLogs`.
 5. Cost: read non-interactive and service principal volume over a week, then fill in decision 6.
+
+#### LOG-05 build record (2026-12-04, done, verified live)
+
+**Decisions (John, 2026-12-04).** Custom DeployIfNotExists definition instead of the built-in, because the built-in (`2465583e-4e78-4c15-b6be-a36cbc7c8b0f`, verified present in Azure Government) sends to a workspace only and decision 2 needs the storage copy. Terraform lives in the main root `../terraform` (policy at `mg-arlpsu` is tenant level), not in `../terraform/logging`.
+
+**Built (not applied).** `../terraform/activity-log-policy.tf`: definition `dine-activity-log-central` at `mg-arlpsu`, assignment `dine-activity-log` with a system-assigned identity, `Monitoring Contributor` for that identity at `mg-arlpsu`, and `Log Analytics Contributor` on `log-arlpsu`. Settings are in the `activity_log_policy` config block (`arlpsu.config.json`, `config.example.json`). The setting on each subscription is named `diag-activity-log-arlpsu`, with the 8 categories the built-in uses (`Administrative`, `Security`, `ServiceHealth`, `Alert`, `Recommendation`, `Policy`, `Autoscale`, `ResourceHealth`). `terraform validate` passes and `plan` shows 4 to add, 0 to change, 0 to destroy.
+
+**Applied and remediated (2026-12-04, John ran each step).**
+- First apply: 4 resources. The first remediation (`rem-activity-log-1`) found nothing because policy had not evaluated the subscriptions yet. Three subscriptions then failed to scan with `SubscriptionNotRegistered`: `Microsoft.PolicyInsights` was not registered on `arl-its`, `arlpsu-network`, or `arlpsu-cloudops` (nor was `Microsoft.Insights`). John registered both on all three, then triggered `az policy state trigger-scan`. A remediation task only sees subscriptions already evaluated as non-compliant.
+- `rem-activity-log-2` failed on both evaluated subscriptions with `LinkedAuthorizationFailed`: the policy identity lacked `Microsoft.Storage/storageAccounts/listkeys/action` on `starlpsulogarchive`. Azure checks it for the destination account even though shared key access is off. Fixed with a custom role holding only that action (`ARL-LogArchive-DiagnosticWriter`, assignable at the account) and an assignment for the policy identity, both in Terraform (2 more resources, 6 in total). The built-ins with `listKeys` were too broad: Storage Account Contributor can change the evidence account.
+- `rem-activity-log-3`: 5 of 5 deployments succeeded. Live read of each subscription shows `diag-activity-log-arlpsu` with 8 categories, workspace and storage. The legacy `terraformDiagnostics` setting on `arl-hub-sub` coexists with it.
+- Management group `policy state list` returned nothing while the subscription-level queries worked. Use the subscription scope when checking compliance.
+- The resource group lock blocks deleting these role assignments and the custom role later.
+
+**Delivery check (2026-12-04, read live).**
+- `terraform plan` in `azure/terraform` reports no changes.
+- At 16:01 UTC (11:01 EST), 39 minutes after the settings were created, `AzureActivity` had 1 row each for `arlpsu-cloudops` and `arl-its` (both at 15:22 UTC) and nothing for `arl-hub-sub`, `arlpsu-network`, or `arlpsu-logarchive`. The container `insights-activity-logs` existed with 2 blobs (`arlpsu-cloudops`, `arl-its`). The three silent subscriptions each had 17 to 24 Activity Log events in the same window, including the `diagnosticSettings/write` and the DINE `Succeeded`, so the silence was not a lack of events.
+- At 16:21 UTC (11:21 EST) the container had blobs for all five subscriptions, created between 16:10 and 16:16 UTC (about 50 to 55 minutes after the settings). No one touched any setting before then, and John ran no `az rest` PUT, so storage delivery starts on its own.
+- **Portal save on `arl-hub-sub` (16:20 UTC, 11:20 EST).** John saved the setting twice in the portal (untick `ResourceHealth`, save, re-tick, save). He meant to do it on `arlpsu-logarchive`, but the Activity Log shows both writes (`diagnosticSettings/write`, 16:20:42 and 16:20:47 UTC) on `arl-hub-sub`, and `arlpsu-logarchive` has no events after 16:00 UTC. Read back live afterward, `arl-hub-sub` has all 8 categories, the workspace, and the archive account (two INFO writes, no net change). This was wrongly recorded earlier as an untouched control.
+- **The workspace started delivering for `arl-hub-sub` at the moment of that save.** Its first `AzureActivity` row is the 16:20:42 UTC write itself, and it had 6 rows by 16:30 UTC. Before the save it had none, 58 minutes after the setting was created. This matches the Entra stall (data within minutes of a portal edit and Save). One subscription is not proof, but the timing is exact.
+- At 17:01 UTC (12:01 EST) `arlpsu-network` and `arlpsu-logarchive` (never touched) still have no rows, and `arlpsu-cloudops` and `arl-its` (never touched) are stuck at 1 row each, from 15:22 UTC.
+
+**Result (2026-12-04, 12:46 EST, 17:46 UTC): all five subscriptions have rows in `log-arlpsu`.**
+- Writes made to the setting to start workspace delivery (each an identical write, no net change; all INFO): `arl-hub-sub` portal save twice at 16:20 UTC (11:20 EST); `arlpsu-network` identical `az rest` PUT at 17:04 UTC; `arlpsu-logarchive` portal save twice at 17:20 UTC; `arlpsu-cloudops` PUT at 17:23 UTC; `arl-its` PUT at about 17:23 UTC. The PUT is the same URL, API version `2021-05-01-preview`, and body as the live setting.
+- Rows now: `arl-hub-sub` 6, `arlpsu-logarchive` 4, `arl-its` 3, `arlpsu-cloudops` 3, `arlpsu-network` 2. Most rows are the write events themselves. `arl-hub-sub` also has a later, unrelated event (16:30 UTC, `LISTACCOUNTSAS`), which shows delivery continues after the nudge.
+- `arlpsu-network` showed no rows 90 seconds after its PUT and had rows by 17:21 UTC, so ingestion lag after the write is somewhere between 1.5 and 17 minutes. It was not narrowed further.
+- Events before the write are not backfilled. The workspace holds nothing from before each subscription's write. Those earlier events exist only in the archive blobs.
+- `terraform plan` was clean at 16:01 UTC. The writes above touched only the policy-deployed settings, which Terraform does not manage, so it was not rerun.
+
+**Findings (stall, 2026-12-04).**
+- The policy-deployed setting delivered to storage on its own about 50 to 55 minutes after creation, on all five subscriptions. It delivered to the workspace on none of them until something wrote to the setting. A portal save and an identical `az rest` PUT both worked. This matches the Entra stall in the LOG-04 findings.
+- The policy only creates the setting. It does not know whether data flows. Every new subscription that gets the setting from `dine-activity-log` may sit silent in the workspace until it is written to. This needs the silent-source alert in LOG-07, and KION-02 should include the write (with the provider registrations) when it onboards a subscription.
+- The portal's Subscription dropdown on Export Activity Logs may not match the subscription that was meant. John's first save went to `arl-hub-sub`. Check the Activity Log for the `diagnosticSettings/write` event to confirm which subscription was changed.
+- Cause is still unproven. Worth asking Microsoft, together with the Entra case.
+
+**Findings (2026-12-04).**
+- The built-in Activity Log policy (`2465583e-4e78-4c15-b6be-a36cbc7c8b0f`) sends to a workspace only, so the evidence copy needed a custom definition.
+- Azure checks `Microsoft.Storage/storageAccounts/listkeys/action` for whoever writes a diagnostic setting to a storage account, even with shared key access off. A policy identity needs it on the account. Plan for it with every policy that writes to the archive.
+- DINE remediation only sees subscriptions policy has already evaluated as non-compliant, and a new assignment takes time to evaluate. Trigger `az policy state trigger-scan --subscription <id> --no-wait` first. It fails with `SubscriptionNotRegistered` if `Microsoft.PolicyInsights` is missing.
+- `Microsoft.Insights` and `Microsoft.PolicyInsights` were not registered on three of the five subscriptions. Every new subscription starts the same way, so KION-02 must check them.
+- Remediation task names cannot be reused. Use `rem-activity-log-<n>`.
+- `az policy state list --management-group` returned nothing while the same query per subscription worked.
+- The `diagnosticSettingsCategories` endpoint rejects a subscription scope in Gov. The category list is copied from the built-in, and the successful deployments show it was accepted.
+
+**Next step (resume here).** LOG-05 and POL-10 are Done. Open follow-ups: (1) decide whether to test a diagnostic setting on `mg-arlpsu`. Management group scope operations (role and policy assignment changes at `mg-arlpsu`) may not reach the workspace through the subscription settings, and LOG-07 needs them. This was not checked. The design reasons against building it (misses events without a `hierarchy` property, can duplicate) still stand until a test shows the gap is real. (2) LOG-02: the immutability policy is still unlocked. Locking it is permanent and needs John's approval, now that LOG-04 and LOG-05 data lands. (3) LOG-07: the silent-source alert, one source at a time, and an alert for settings deleted on each subscription. (4) KION-02: register `Microsoft.Insights` and `Microsoft.PolicyInsights`, then write the setting once and confirm rows.
+
+**Assumptions as first built (resolved above except the categories).**
+- The `diagnosticSettingsCategories` call does not work for a subscription in Gov, so the category list is copied from the built-in and untested.
+- **No storage account role is granted.** The setting writes to storage, and Azure may require `listKeys` on the account. Shared key is off. If the deployment fails for storage, add a role on `starlpsulogarchive`, but the `CanNotDelete` lock then makes it hard to remove, so grant the narrowest role that works.
+- The assignment also covers `arl-hub-sub` (`mg-decommissioned`), which has its own legacy `terraformDiagnostics` setting to another workspace. The two should coexist (different destinations). LEG-01 removes the subscription.
+- A DINE policy only acts on new or changed subscriptions. Existing ones need a remediation task.
 
 ### 6. Cost
 
