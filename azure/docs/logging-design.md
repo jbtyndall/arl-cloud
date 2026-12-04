@@ -115,7 +115,7 @@ Current Entra settings (read 2026-12-02): `arlpsu-auditlogs` sends `AuditLogs` t
 - `arlpsu-auditlogs` and `arlpsu-send-auditlogs-to-log-arlpsu` are deleted (John ran each). The live list shows only `diag-entra-log-arlpsu` (12 categories) and `terraform plan` reports no changes.
 
 **Open items.**
-1. Remove John's temporary reader assignment on `starlpsulogarchive` unless LOG-03 keeps it.
+1. John's reader assignment on `starlpsulogarchive` (`7f491796-c3e1-4651-8ff8-7247cc30ac1b`) could not be deleted: the `CanNotDelete` lock on `rg-arlpsu-logarchive` blocks role assignment deletes (`ScopeLocked`, 2026-12-04). It is read-only and scoped to the account, so it stays until LOG-03 decides who reads the archive. Removing it needs the lock lifted and restored, which John did not approve.
 2. Set the silent-source and tenant-setting-change alerts in LOG-07.
 3. Ask Microsoft why a new Entra setting stalls, if it recurs. Check live state after any Terraform change.
 4. LOG-02 stays unlocked until LOG-05 verifies too. IAM-11 (break-glass sign-in alert) can now build on `SigninLogs`.
