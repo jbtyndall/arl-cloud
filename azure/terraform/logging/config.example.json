@@ -19,7 +19,12 @@
   "alerts": {
     "action_group_name": "ag-arlpsu-logging",
     "short_name": "arlpsu-log",
-    "email": "azure@arl.psu.edu"
+    "email": "azure@arl.psu.edu",
+    "monitored_subscriptions": {
+      "subscription-name": "00000000-0000-0000-0000-000000000000"
+    },
+    "silent_source_activity_log_days": 2,
+    "silent_source_entra_days": 1
   },
   "entra_diagnostics": {
     "setting_name": "diag-entra-log-arlpsu",

@@ -75,5 +75,11 @@
     "workspace_id": "/subscriptions/<log archive subscription id>/resourceGroups/<resource group>/providers/Microsoft.OperationalInsights/workspaces/<workspace>",
     "storage_account_id": "/subscriptions/<log archive subscription id>/resourceGroups/<resource group>/providers/Microsoft.Storage/storageAccounts/<storage account>",
     "categories": ["Administrative", "Security", "ServiceHealth", "Alert", "Recommendation", "Policy", "Autoscale", "ResourceHealth"]
+  },
+  "management_group_diagnostics": {
+    "enabled": false,
+    "management_group": "<top management group name>",
+    "setting_name": "diag-mg-activity-log-<workspace>",
+    "categories": ["Administrative", "Policy"]
   }
 }
