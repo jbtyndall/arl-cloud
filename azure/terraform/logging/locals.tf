@@ -7,4 +7,5 @@ locals {
   storage   = local.config.storage
   tags      = try(local.config.tags, {})
   alerts    = local.config.alerts
+  entra     = local.config.entra_diagnostics
 }

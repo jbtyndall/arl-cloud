@@ -1,6 +1,6 @@
 # Azure Logging Design
 
-Last updated: 2026-12-03
+Last updated: 2026-12-04
 
 Design for central logging in the `arlpsu-logarchive` subscription (f0bd3630-f59b-4595-9886-75abdd8a7cd9). LOG-01 is built and LOG-02 is built unlocked. LOG-04, LOG-05, and LOG-06 build on this doc. Items marked **Verify** were not tested. Status of each item is in `build-checklist.md`.
 
@@ -63,13 +63,63 @@ The resource group lock stops accidental deletion. It is not tamper protection, 
 
 | Path | Needs from the workspace |
 |---|---|
-| LOG-04 Entra | The workspace ID. Add the non-interactive, service principal, managed identity, and provisioning categories to what is collected today. Then remove the two settings that point at `arl-hub-sub` |
+| LOG-04 Entra | One tenant setting `diag-entra-log-arlpsu` (decided 2026-12-03), sending to the workspace and `starlpsulogarchive`. 12 categories: sign-in, audit, non-interactive, service principal, managed identity, provisioning, the four user and service principal risk categories, and `RiskyAgents` and `AgentRiskEvents`. Then remove the two settings that point at `arl-hub-sub`. Code is `../terraform/logging/entra-diagnostics.tf`. Skipped on purpose: `MicrosoftGraphActivityLogs` (high volume), `ADFSSignInLogs`, `MicrosoftServicePrincipalSignInLogs` |
 | LOG-05 Activity Log (POL-10) | The workspace ID as a policy parameter. One setting per subscription, because a management group setting misses events with no `hierarchy` property. Overlap causes duplicates. The DINE managed identity needs write rights on the workspace |
 | DEF continuous export | The workspace ID. Continuous export is GA in Azure Government |
 
 No data collection rule is needed. Create one only for agent-based VM logs.
 
-Current Entra settings (read 2026-12-02): `arlpsu-auditlogs` sends `AuditLogs` to `log-shared-prod-usgovvirginia`. `arlpsu-send-auditlogs-to-log-arlpsu` sends `AuditLogs` and `SignInLogs` to `log-arlpsu-prod-usgovvirginia`. Both are in `arl-hub-sub`. `AuditLogs` is duplicated. No other categories are collected.
+Current Entra settings (read 2026-12-02): `arlpsu-auditlogs` sends `AuditLogs` to `log-shared-prod-usgovvirginia`. `arlpsu-send-auditlogs-to-log-arlpsu` sends `AuditLogs` and `SignInLogs` to `log-arlpsu-prod-usgovvirginia`. Both are in `arl-hub-sub`. `AuditLogs` is duplicated. No other categories are collected. Volume read 2026-12-03 from the legacy workspaces over 30 days: `AuditLogs` 0.60 GB, `SigninLogs` 0.18 GB (the legacy workspace also ingests `OfficeActivity` at 6.8 GB). Non-interactive and service principal sign-ins are not measured yet.
+
+**Gap:** a tenant diagnostic setting is not a subscription resource. The deleted-setting alert in `arlpsu-logarchive` does not see changes to `diag-entra-log-arlpsu`. The only trace is the Entra `AuditLogs` table. The alert belongs in LOG-07. Legacy workspace history is not migrated and goes away at LEG-01.
+
+#### LOG-04 build record (2026-12-03 to 2026-12-04, done)
+
+**Built.** `../terraform/logging/entra-diagnostics.tf` creates `diag-entra-log-arlpsu` (applied, `plan` clean). Categories come from `entra_diagnostics.categories` in the logging config (`arlpsu.config.json`, `config.example.json`, read in `locals.tf`). 12 categories: `SignInLogs`, `AuditLogs`, `NonInteractiveUserSignInLogs`, `ServicePrincipalSignInLogs`, `ManagedIdentitySignInLogs`, `ProvisioningLogs`, `RiskyUsers`, `UserRiskEvents`, `RiskyServicePrincipals`, `ServicePrincipalRiskEvents`, `RiskyAgents`, `AgentRiskEvents`. Destinations: `log-arlpsu` and `starlpsulogarchive`. No `retention_policy` block, because the provider marks it deprecated for new Entra settings.
+
+**Decisions (John, 2026-12-03).**
+- Add the four risk categories and `RiskyAgents` and `AgentRiskEvents`. The two agent categories are my guess at AI agent identity risk logs (Entra Agent ID), not read from Microsoft docs. They have no data yet.
+- Skip `MicrosoftGraphActivityLogs` (high volume), `ADFSSignInLogs` (AD FS use not confirmed), and `MicrosoftServicePrincipalSignInLogs` (about 800 rows in 25 minutes, no use for it).
+- The silent-source query alert stays in LOG-07.
+- Legacy workspace history is not migrated.
+
+**Verified live.**
+- Setting read back with `az rest` (API 2017-04-01): 12 categories, workspace and storage set, `MicrosoftServicePrincipalSignInLogs` off, `terraform plan` no changes (2026-12-03 23:56 UTC).
+- Workspace `log-arlpsu` receives `SigninLogs`, `AuditLogs`, `AADNonInteractiveUserSignInLogs`, `AADServicePrincipalSignInLogs`, `AADManagedIdentitySignInLogs`, and `AADProvisioningLogs` (checked 00:33 UTC 2026-12-04, rows still arriving).
+- `starlpsulogarchive` has six containers: `insights-logs-auditlogs`, `-managedidentitysigninlogs`, `-noninteractiveusersigninlogs`, `-provisioninglogs`, `-serviceprincipalsigninlogs`, `-signinlogs` (seen 11:48 UTC 2026-12-04). The risk categories have no containers, which fits having no events.
+- Licensing: the tenant has `AAD_PREMIUM_P2` through `SPE_E5_USGOV_GCCHIGH` and `IDENTITY_THREAT_PROTECTION_USGOV_GCCHIGH`.
+- Providers on `arlpsu-logarchive`: Insights, OperationalInsights, Storage, and Security registered. `microsoft.aadiam` is not registered on either subscription, and the legacy setting works anyway.
+- The storage account is open to Azure services (`bypass: AzureServices`, default Allow), shared key off, unlocked WORM policy at 365 days with protected appends.
+- Normal latency in this tenant, from the legacy workspace: sign-in rows land in about 1 to 2 minutes.
+
+**Not verified.**
+- Risk and agent categories returning data once events exist.
+- Volume of non-interactive and service principal logs: about 1,200 non-interactive rows in 10 minutes was seen on 2026-12-03, so cost needs a real look (decision 6).
+- Security Administrator as a sufficient role. Global Administrator was the one used.
+- Why the first setting delivered nothing (see below).
+
+**Findings.**
+- Writing a tenant diagnostic setting is an Azure RBAC action, `Microsoft.AADIAM/diagnosticSettings/write`. With Global Administrator active in PIM it needed a fresh `az` token: the first apply returned 403 because the token's `wids` claim predated the activation and lacked Global Administrator (`62e90394-69f5-4237-9190-012177145e10`). `az logout && az login` fixed it. No root User Access Administrator elevation was needed. The Graph role lookup showed Global Administrator before ARM did, so do not trust Graph as proof of ARM access.
+- Reads of tenant diagnostic settings work with Security Reader.
+- Azure refuses the same category to the same workspace from two settings (409 Conflict), so side-by-side tests are impossible. Entra allows five settings per tenant.
+- In the provider, changing `storage_account_id` forces a replacement. The destroy took about 1 minute.
+- The first setting delivered nothing to the workspace for over an hour, and the same happened with a workspace-only copy. Data started within 2 minutes of a portal edit and Save (about 23:21 UTC), with the body structurally identical to Terraform's. Cause unproven: either the save nudged delivery or a late first delivery ended by chance.
+- A Terraform in-place update (removing `MicrosoftServicePrincipalSignInLogs`) reported success and a clean plan while the live setting still had the category on. Unticking it in the portal fixed it. After any Terraform change to this setting, read the live state with `az rest`.
+- Storage containers took more than 43 minutes to appear, and existed by the next morning.
+- `az monitor log-analytics query` needs an extension that is not installed. Query through `https://api.loganalytics.us/v1/workspaces/<customerId>/query` with `az rest --resource https://api.loganalytics.us`. The new workspace's customer ID is `7074829f-499c-4bfe-9534-96c2960346aa`, and the legacy `log-arlpsu-prod-usgovvirginia` is `0b9b0e19-f7a6-4d45-b7a4-8fbe7b0ada65`.
+- Volume from the legacy workspaces over 30 days: `AuditLogs` 0.60 GB, `SigninLogs` 0.18 GB.
+
+**Closed 2026-12-04 (verified live).**
+- John assigned `Storage Blob Data Reader` to himself on `starlpsulogarchive` (assignment `7f491796-c3e1-4651-8ff8-7247cc30ac1b`). Each of the six containers holds 21 to 24 hourly append blobs. The CLI shows `immutabilityPolicy: null` for them, but a raw HEAD returns `x-ms-immutability-policy-mode: unlocked` with an until-date of 2027-12-04, and all six containers report version-level immutability enabled. Enforcement was not tested with an overwrite or delete.
+- Interactive `SigninLogs`, new vs legacy workspace: identical from 01:01 UTC 2026-12-04 (57 rows each). Over the whole window since 23:30 UTC 2026-12-03 it is 70 vs 78, and the 6 missing Ids all fall between 23:42 and 01:00 UTC, in the unstable first delivery. Those rows stay in the legacy workspace until LEG-01. The `h=13` blob for 2026-12-03 has a creation time of 01:11 UTC 2026-12-04, unexplained and harmless so far.
+- `arlpsu-auditlogs` and `arlpsu-send-auditlogs-to-log-arlpsu` are deleted (John ran each). The live list shows only `diag-entra-log-arlpsu` (12 categories) and `terraform plan` reports no changes.
+
+**Open items.**
+1. Remove John's temporary reader assignment on `starlpsulogarchive` unless LOG-03 keeps it.
+2. Set the silent-source and tenant-setting-change alerts in LOG-07.
+3. Ask Microsoft why a new Entra setting stalls, if it recurs. Check live state after any Terraform change.
+4. LOG-02 stays unlocked until LOG-05 verifies too. IAM-11 (break-glass sign-in alert) can now build on `SigninLogs`.
+5. Cost: read non-interactive and service principal volume over a week, then fill in decision 6.
 
 ### 6. Cost
 
