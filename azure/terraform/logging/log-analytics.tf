@@ -18,6 +18,8 @@ resource "azurerm_management_lock" "logging_resource_group" {
     azurerm_storage_management_policy.log_archive,
     azurerm_monitor_action_group.logging,
     azurerm_monitor_activity_log_alert.diagnostic_setting_deleted,
+    azurerm_monitor_scheduled_query_rules_alert_v2.silent_activity_log,
+    azurerm_monitor_scheduled_query_rules_alert_v2.silent_entra,
   ]
 }
 

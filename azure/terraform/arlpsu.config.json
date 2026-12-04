@@ -79,5 +79,11 @@
     "workspace_id": "/subscriptions/f0bd3630-f59b-4595-9886-75abdd8a7cd9/resourceGroups/rg-arlpsu-logarchive/providers/Microsoft.OperationalInsights/workspaces/log-arlpsu",
     "storage_account_id": "/subscriptions/f0bd3630-f59b-4595-9886-75abdd8a7cd9/resourceGroups/rg-arlpsu-logarchive/providers/Microsoft.Storage/storageAccounts/starlpsulogarchive",
     "categories": ["Administrative", "Security", "ServiceHealth", "Alert", "Recommendation", "Policy", "Autoscale", "ResourceHealth"]
+  },
+  "management_group_diagnostics": {
+    "enabled": true,
+    "management_group": "mg-arlpsu",
+    "setting_name": "diag-mg-activity-log-arlpsu",
+    "categories": ["Administrative", "Policy"]
   }
 }
