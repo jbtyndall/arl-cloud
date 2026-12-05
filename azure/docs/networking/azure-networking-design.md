@@ -70,13 +70,13 @@ On-premises, AWS, and Azure all reach each other, and NETM's firewall policy dec
 
 What this takes:
 
-- **Azure side.** Azure's route list toward ARL matches what the AWS firewalls use today: 10.0.0.0/8, 192.168.0.0/16, 172.16.0.0/12, 128.118.0.0/16, and 146.186.0.0/16.
+- **Azure side.** Azure's route list toward ARL matches the AWS Transit Gateway spoke route table: 10.0.0.0/8, 128.118.0.0/16, 146.186.0.0/16, 172.16.0.0/12, and 192.168.0.0/16. The ARL network is 10.0.0.0/8. 128.118.0.0/16 and 146.186.0.0/16 are Penn State address space, and 172.16.0.0/12 is typically Penn State wireless. 192.168.0.0/16 is probably there to send all private ranges to ARL. All five stay to keep Azure consistent with AWS, and the VPN request asks NETM to confirm why the four non-10 ranges are routed.
 - **AWS side.** No change. AWS already sends 10.0.0.0/8 to the VPN, which covers Azure's 10.252.0.0/16.
 - **ARL side.** NETM routes 10.252.0.0/16 into the new tunnel and allows traffic between 10.251.0.0/16 (AWS) and 10.252.0.0/16 (Azure).
 
 Traffic between AWS and Azure crosses ARL's link twice. At current volumes that's fine. If projects start moving large data sets between the clouds, a more direct path becomes worth the cost.
 
-One risk comes with this. Once Azure sends all of 10.0.0.0/8 to ARL, an overlap anywhere in 10/8 becomes a real problem. The old experimental VNets in `arl-hub-sub` use 10.10.0.0/16. They aren't connected to anything today and must stay that way until they're removed. NETM needs to confirm whether ARL uses 10.10.0.0/16 on-premises.
+One risk comes with this. Once Azure sends all of 10.0.0.0/8 to ARL, an overlap anywhere in 10/8 becomes a real problem. The old experimental VNets in `arl-hub-sub` use 10.10.0.0/16, which is ARL address space. They aren't connected to anything today and must stay that way until they're removed.
 
 ### 5.2 Firewalls: Palo Alto VM-Series, managed by NETM
 
@@ -239,7 +239,7 @@ The firewall subnets need no UDRs. They're in the hub, so they learn the ARL rou
 | Routing | Static routes, as in AWS. ARL doesn't run BGP, so the Azure gateway doesn't either unless NETM wants it |
 | Failover | Tunnel monitor on the ARL firewall, as in AWS |
 
-NETM receives a request once the gateway exists and has its public IP. The request covers the Azure gateway's public IP, the Azure range (10.252.0.0/16), the IKE/IPsec parameters, a pre-shared key delivered out of band, and the route and policy change that lets AWS and Azure reach each other.
+NETM receives a request once the gateway exists and has its public IP. The request covers the Azure gateway's public IP, the Azure range (10.252.0.0/16), the IKE/IPsec parameters, a pre-shared key delivered out of band, and the route and policy change that lets AWS and Azure reach each other. It also asks why the four non-10 ranges in Section 5.1 are routed to ARL, so the list on `lgw-its-arl` is confirmed before the build.
 
 ## 9. Guardrails
 
@@ -271,7 +271,7 @@ Azure's built-in DNS (168.63.129.16) resolves Azure names, plus the central `pri
 | Item | Owner |
 |---|---|
 | VM-Series licensing for Azure | NETM |
-| Whether ARL uses 10.10.0.0/16 on-premises | NETM |
+| Why 128.118.0.0/16, 146.186.0.0/16, 172.16.0.0/12, and 192.168.0.0/16 are routed to ARL, asked in the VPN request (Section 8) | NETM |
 | Firewall interface layout, management access, and outbound NAT, checked against Palo Alto's Azure guide | Cloud team |
 | VPN Gateway zone-redundant options and DNS Private Resolver availability in US Gov Virginia | Cloud team |
 | Route table behavior on `GatewaySubnet` and the DNS resolver subnets | Cloud team |
@@ -285,6 +285,8 @@ Azure's built-in DNS (168.63.129.16) resolves Azure names, plus the central `pri
 | Azure Government `privatelink` zone names | Microsoft Learn, "Azure Private Endpoint private DNS zone values," Government section | 2026-12-05 |
 | Resource name prefixes (`lbi`, `lbe`, `vgw`, `lgw`, `con`, `dnspr`, `dnsfrs`, `pip`, `rt`, `peer`, `pep`) | Microsoft Learn, Cloud Adoption Framework abbreviation list | 2026-12-05 |
 | AWS already routes 10.0.0.0/8 to ARL over the VPN | AWS design, `aws/govcloud/docs/networking/images/arl-aws-networking-design.png` | 2026-12-05 |
+| The AWS Transit Gateway spoke route table sends 10.0.0.0/8, 128.118.0.0/16, 146.186.0.0/16, 172.16.0.0/12, and 192.168.0.0/16 to the VPN | Read live during IT-232902 (`tickets/it-232902.md`) | 2026-12-03 |
+| The ARL network is 10.0.0.0/8. 128.118.0.0/16 and 146.186.0.0/16 are Penn State address space | John Tyndall | 2026-12-05 |
 
 ## 14. Future work
 

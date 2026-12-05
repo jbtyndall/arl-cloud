@@ -44,7 +44,9 @@ Still open:
 
 Resolve Section 5 of the design: hub topology, firewall, region, and zone approach. Record each choice and the reason in the design doc.
 
-2026-12-05: proposal and diagram written in Section 5 of the design doc. John decided the firewall (VM-Series, run by NETM through Panorama) and that on-premises, AWS, and Azure all reach each other. The rest awaits his approval. Open: VM-Series licensing, and whether ARL uses 10.10.0.0/16 (NET-00).
+2026-12-05: proposal and diagram written in Section 5 of the design doc. John decided the firewall (VM-Series, run by NETM through Panorama) and that on-premises, AWS, and Azure all reach each other. The rest awaits his approval. Open: VM-Series licensing, and why the four non-10 ARL routes exist (asked in the NET-05 ticket).
+
+2026-12-05: working assumption that NETM accepts VM-Series in Azure, not yet confirmed by NETM. The ARL network is 10.0.0.0/8, so 10.10.0.0/16 is ARL space and the old `arl-hub-sub` VNets on it must never connect. The route list for `lgw-its-arl` keeps all five AWS prefixes.
 
 ## NET-05: NETM ticket (draft)
 
@@ -55,7 +57,8 @@ Resolve Section 5 of the design: hub topology, firewall, region, and zone approa
 > - Remote prefix to route to the tunnel: 10.252.0.0/16 (static route)
 > - Azure peer public IP: *to be supplied after the VPN Gateway is created*
 > - Azure BGP: not used
-> - Local prefixes Azure needs to reach: *list ARL prefixes, including DNS resolver subnets*
+> - Local prefixes Azure will route to ARL, matching AWS: 10.0.0.0/8, 128.118.0.0/16, 146.186.0.0/16, 172.16.0.0/12, and 192.168.0.0/16
+> - Question: AWS routes the four non-10 ranges above to ARL as well. Please confirm why, and whether Azure should keep them
 > - IKE/IPsec parameters: *to be supplied from the Azure VPN Gateway policy*
 > - Pre-shared key: will be delivered out of band, not in this ticket
 > - Tunnel monitor failover, same as the AWS tunnel
