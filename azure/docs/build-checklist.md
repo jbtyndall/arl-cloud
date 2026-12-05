@@ -21,7 +21,7 @@ Run `scripts/azure/Get-AzureRbacState.ps1` to check the RBAC state (read-only).
 - The audit script reports 4 findings, all expected: two root User Access Administrator entries and two Owners on `arl-hub-sub`.
 - Logging: the central workspace `log-arlpsu` and its resource group lock are built (LOG01, 2026-12-02), in a separate Terraform root `../terraform/logging`. Entra sign-in, audit, non-interactive, service principal, managed identity, and provisioning logs send to it since 2026-12-03 (LOG04, done 2026-12-04, setting `diag-entra-log-arlpsu`; the two legacy settings in `arl-hub-sub` are deleted). Activity Log from all five subscriptions sends to it and to the archive (LOG05 and POL10, done 2026-12-04, after a write to each setting started workspace delivery). The evidence storage account `starlpsulogarchive` is built unlocked (LOG02, 2026-12-03), and the Entra setting writes hourly blobs to it (verified 2026-12-04). The four resource providers (OperationalInsights, Insights, Storage, Security) are registered on `arlpsu-logarchive`. The shared mailbox `azure@arl.psu.edu` (IT-232993) exists as a cloud-only mailbox, and John confirmed its settings. An action group to it and a diagnostic-setting-deleted alert are built in `../terraform/logging/alerts.tf`, applied and verified live 2026-12-02 (both enabled, receiver `azure@arl.psu.edu`). Email delivery confirmed by John 2026-12-02 (action group test and an outside message both arrived at `azure@`). The silent-source alerts (`alert-logging-silent-activity-log`, `alert-logging-silent-entra`) are built and verified under LOG07 (2026-12-04), and so is a diagnostic setting on `mg-arlpsu` that delivers only some management group events (see LOG07).
 - Nothing is built for networking, policy, or Defender. `arl-hub-sub` still holds the old experimental network, the Entra audit log workspaces, and the only policy assignment (NIST 800-171, subscription scope).
-- `arl-its` is empty and will be replaced by a Kion-created `arl-its-infrastructure` (TEN10). The Terraform provider still points at it (IAC07).
+- `arl-its` is empty and will be replaced by a Kion-created `arl-its-infrastructure` (TEN10). The Terraform provider now points at `arlpsu-cloudops` (IAC07, done 2026-12-05, `plan` reported no changes).
 
 ## Next steps, in order
 
@@ -29,7 +29,7 @@ Reordered 2026-12-02 after an architecture review. Guardrails, logging, and Defe
 
 NETM ticket IT-232957 is closed. Kion hosts reach the three Azure Government endpoints and Test Billing Connection passed (2026-12-03).
 
-1. Quick access fixes, no dependencies: IAM06 (remove both root User Access Administrator entries, on hold until the Global Administrator elevation path is verified), IAC07 (move the Terraform provider subscription off `arl-its`), IAM10 (record and tighten the Owner PIM settings, notification done 2026-12-05, the rest waits on IAM12), IAM11 (break-glass sign-in alert), and IAM11b (second break-glass account, waits for safe access).
+1. Quick access fixes, no dependencies: IAM06 (remove both root User Access Administrator entries, on hold until the Global Administrator elevation path is verified), IAC07 (done 2026-12-05, Terraform provider moved off `arl-its`), IAM10 (record and tighten the Owner PIM settings, notification done 2026-12-05, the rest waits on IAM12), IAM11 (break-glass sign-in alert), and IAM11b (second break-glass account, waits for safe access).
 2. NET01: Network design decisions. Next conversation. Also settles the POL04 to POL07 inputs, Private DNS, and who vends project VNets.
 3. DEF01 and DEF02: Defender for Cloud. Conversation after the network.
 4. LOG02, LOG04, LOG05, LOG06 (LOG01 is done): Tamper protection in `arlpsu-logarchive`, Entra sign-in and audit logs moved off `arl-hub-sub`, the Activity Log policy, and retention.
@@ -138,7 +138,7 @@ Detail: `../terraform/README.md`.
 | IAC04 | Tag cleanup: live tags `created-by` and `owner` on `arl-its` and `arlpsu-logarchive` do not match the naming standard (Owner, Billing Code, Application) | Not started | Change the config tags, then apply |
 | IAC05 | Replace deprecated `end_date_relative` on the Kion secret | Not started | Low priority. Warns on every plan. Use a `time_rotating` resource |
 | IAC06 | Make the state storage account private (private endpoint, public access off) | Not started | After the network build (NET04 and later). Until then the account is public with Entra-only sign-in |
-| IAC07 | Point `provider_subscription_id` at `arlpsu-cloudops` instead of `arl-its` | Not started | `arl-its` is under Kion's Owner and is being retired (TEN10). Expected `plan`: no changes |
+| IAC07 | Point `provider_subscription_id` at `arlpsu-cloudops` instead of `arl-its` | Done | Done 2026-12-05. `plan` reported no changes against the live tenant after the switch. `arl-its` is under Kion's Owner and is being retired (TEN10). |
 | IAC08 | Separate root modules and state for policy, logging, and network | In progress | Decided 2026-12-02: separate root per area. Logging is built (`../terraform/logging`, state key `azure-logging.tfstate`). Policy and network are not split yet |
 
 ## POL: Azure Policy baseline

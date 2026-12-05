@@ -2,7 +2,7 @@
   "cloud": "usgovernment",
   "import_existing": false,
   "tenant_id": "a704ffbf-6752-4e15-9863-d25c5b90b2d1",
-  "provider_subscription_id": "e5ec96d6-6453-4562-b9ef-df33b3edcd1e",
+  "provider_subscription_id": "d7727469-363b-47ba-9cca-f2618b95a18e",
   "billing": {
     "enrollment_account_scope": "/providers/Microsoft.Billing/billingAccounts/5373722/enrollmentAccounts/414493"
   },
