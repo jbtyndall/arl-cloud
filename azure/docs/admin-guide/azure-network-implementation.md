@@ -1,6 +1,6 @@
 # Azure Network Implementation: Step Tracker
 
-Last updated: 2026-12-02
+Last updated: 2026-12-05
 
 This is the working guide for building the Azure network step by step. Each step lists what to do, what to record, and how to check it. Mark a step done only after it is verified. Design is in `../networking/azure-networking-design.md`. The overall Azure checklist is `../build-checklist.md`. This file is the detail for its NET category.
 
@@ -9,7 +9,7 @@ This is the working guide for building the Azure network step by step. Each step
 | ID | Description | Status |
 |---|---|---|
 | NET-00 | Gather tenant, subscription, and compliance facts | In progress |
-| NET-01 | Decide hub topology, firewall, region, zones, Private DNS, and who vends project VNets | Not started |
+| NET-01 | Decide hub topology, firewall, region, zones, Private DNS, and who vends project VNets | In progress |
 | NET-02 | Sign in from the command line | Done |
 | NET-03 | Management group and subscription layout | Done |
 | NET-04 | Create the Security and Management VNets | Not started |
@@ -43,6 +43,8 @@ Still open:
 ## NET-01: Decisions
 
 Resolve Section 5 of the design: hub topology, firewall, region, and zone approach. Record each choice and the reason in the design doc.
+
+2026-12-05: proposal and diagram written in Section 5 of the design doc. John decided the firewall (VM-Series, run by NETM through Panorama) and that on-premises, AWS, and Azure all reach each other. The rest awaits his approval. Open: VM-Series licensing, and whether ARL uses 10.10.0.0/16 (NET-00).
 
 ## NET-05: NETM ticket (draft)
 

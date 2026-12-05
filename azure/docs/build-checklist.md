@@ -20,7 +20,7 @@ Run `scripts/azure/Get-AzureRbacState.ps1` to check the RBAC state (read-only).
 - Run Terraform from `azure/terraform`: `terraform init "-backend-config=backend.hcl"`, then `terraform plan -var config_file=arlpsu.config.json -no-color`. It needs PIM Owner active. `plan` reports no changes as of 2026-12-02.
 - The audit script reports 4 findings, all expected: two root User Access Administrator entries and two Owners on `arl-hub-sub`.
 - Logging: the central workspace `log-arlpsu` and its resource group lock are built (LOG01, 2026-12-02), in a separate Terraform root `../terraform/logging`. Entra sign-in, audit, non-interactive, service principal, managed identity, and provisioning logs send to it since 2026-12-03 (LOG04, done 2026-12-04, setting `diag-entra-log-arlpsu`; the two legacy settings in `arl-hub-sub` are deleted). Activity Log from all five subscriptions sends to it and to the archive (LOG05 and POL10, done 2026-12-04, after a write to each setting started workspace delivery). The evidence storage account `starlpsulogarchive` is built unlocked (LOG02, 2026-12-03), and the Entra setting writes hourly blobs to it (verified 2026-12-04). The four resource providers (OperationalInsights, Insights, Storage, Security) are registered on `arlpsu-logarchive`. The shared mailbox `azure@arl.psu.edu` (IT-232993) exists as a cloud-only mailbox, and John confirmed its settings. An action group to it and a diagnostic-setting-deleted alert are built in `../terraform/logging/alerts.tf`, applied and verified live 2026-12-02 (both enabled, receiver `azure@arl.psu.edu`). Email delivery confirmed by John 2026-12-02 (action group test and an outside message both arrived at `azure@`). The silent-source alerts (`alert-logging-silent-activity-log`, `alert-logging-silent-entra`) are built and verified under LOG07 (2026-12-04), and so is a diagnostic setting on `mg-arlpsu` that delivers only some management group events (see LOG07).
-- Nothing is built for networking, policy, or Defender. `arl-hub-sub` still holds the old experimental network, the Entra audit log workspaces, and the only policy assignment (NIST 800-171, subscription scope).
+- NET01 proposal written 2026-12-05 (`networking/azure-networking-design.md`, with diagram), awaiting approval. Nothing is built for networking, policy, or Defender. `arl-hub-sub` still holds the old experimental network, the Entra audit log workspaces, and the only policy assignment (NIST 800-171, subscription scope).
 - `arl-its` is empty and will be replaced by a Kion-created `arl-its-infrastructure` (TEN10). The Terraform provider now points at `arlpsu-cloudops` (IAC07, done 2026-12-05, `plan` reported no changes).
 
 ## Next steps, in order
@@ -30,7 +30,7 @@ Reordered 2026-12-02 after an architecture review. Guardrails, logging, and Defe
 NETM ticket IT-232957 is closed. Kion hosts reach the three Azure Government endpoints and Test Billing Connection passed (2026-12-03).
 
 1. Quick access fixes, no dependencies: IAM06 (remove both root User Access Administrator entries, on hold until the Global Administrator elevation path is verified), IAC07 (done 2026-12-05, Terraform provider moved off `arl-its`), IAM10 (record and tighten the Owner PIM settings, notification done 2026-12-05, the rest waits on IAM12), IAM11 (break-glass sign-in alert), and IAM11b (second break-glass account, waits for safe access).
-2. NET01: Network design decisions. Next conversation. Also settles the POL04 to POL07 inputs, Private DNS, and who vends project VNets.
+2. NET01: Network design decisions. In progress: proposal and diagram written 2026-12-05 (`networking/azure-networking-design.md`), awaiting John's approval. Firewall (VM-Series, NETM through Panorama) and connectivity between all three datacenters are decided. Also settles the POL04 to POL07 inputs, Private DNS, and who vends project VNets.
 3. DEF01 and DEF02: Defender for Cloud. Conversation after the network.
 4. LOG02, LOG04, LOG05, LOG06 (LOG01 is done): Tamper protection in `arlpsu-logarchive`, Entra sign-in and audit logs moved off `arl-hub-sub`, the Activity Log policy, and retention.
 5. POL01 to POL11: Policy baseline at `mg-arlpsu`, including the NIST 800-171 initiative moved off `arl-hub-sub`.
@@ -179,7 +179,7 @@ Detail and steps: `admin-guide/azure-network-implementation.md`. Its NET IDs are
 | ID | Item | Status |
 |---|---|---|
 | NET00 | Gather tenant, subscription, and compliance facts | In progress |
-| NET01 | Decide hub topology, firewall, region, zones, Private DNS, and who vends project VNets | Not started |
+| NET01 | Decide hub topology, firewall, region, zones, Private DNS, and who vends project VNets | In progress |
 | NET02 | Sign in from the command line | Done |
 | NET03 | Management group and subscription layout | Done |
 | NET04 to NET10 | VNets, VPN, firewalls, DNS, policy, first spoke, Kion | Not started |

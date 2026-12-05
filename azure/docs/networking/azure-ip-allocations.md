@@ -1,8 +1,8 @@
 # Azure IP Allocations
 
-Last updated: 2026-12-01
+Last updated: 2026-12-05
 
-The table below is the PLAN. It does not match what is deployed. See "As found" at the bottom. Azure reserves 5 addresses in every subnet. The block 10.252.0.0/16 does not overlap AWS GovCloud (10.251.0.0/16).
+The NET01 proposal (`azure-networking-design.md`, Section 6) replaces the table below once approved: no Shared VNet, no HA sync subnet, and names that follow `../naming-and-tagging.md`. The table below is the PLAN. It does not match what is deployed. See "As found" at the bottom. Azure reserves 5 addresses in every subnet. The block 10.252.0.0/16 does not overlap AWS GovCloud (10.251.0.0/16).
 
 | VNet | VNet CIDR | Subnet | Subnet CIDR | Notes |
 |---|---|---|---|---|
