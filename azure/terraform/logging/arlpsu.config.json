@@ -28,7 +28,8 @@
       "arl-hub-sub": "aac7a51a-c879-4ea1-b186-ccf3f81cd4a1"
     },
     "silent_source_activity_log_days": 2,
-    "silent_source_entra_days": 1
+    "silent_source_entra_days": 1,
+    "breakglass_account_object_ids": ["5491b90a-d7ea-468d-a83e-dd8d8fbe7bee"]
   },
   "entra_diagnostics": {
     "setting_name": "diag-entra-log-arlpsu",

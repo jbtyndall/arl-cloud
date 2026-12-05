@@ -24,7 +24,8 @@
       "subscription-name": "00000000-0000-0000-0000-000000000000"
     },
     "silent_source_activity_log_days": 2,
-    "silent_source_entra_days": 1
+    "silent_source_entra_days": 1,
+    "breakglass_account_object_ids": ["00000000-0000-0000-0000-000000000000"]
   },
   "entra_diagnostics": {
     "setting_name": "diag-entra-log-arlpsu",

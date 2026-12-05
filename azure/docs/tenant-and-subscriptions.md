@@ -98,7 +98,7 @@ Panorama (10.254.254.50) manages the AWS firewalls. The expectation is that NETM
 
 | Item | Detail |
 |---|---|
-| Break-glass account | admin@arlpsu.onmicrosoft.us (object ID 5491b90a-d7ea-468d-a83e-dd8d8fbe7bee). Standing Global Administrator. Protected by a YubiKey kept in the safe. Microsoft recommends two, excluded from Conditional Access, with an alert on any sign-in. Add a second (IAM-11). The alert needs LOG-04 |
+| Break-glass account | admin@arlpsu.onmicrosoft.us (object ID 5491b90a-d7ea-468d-a83e-dd8d8fbe7bee). Standing Global Administrator. Protected by a YubiKey kept in the safe. Microsoft recommends two, excluded from Conditional Access, with an alert on any sign-in. A sign-in alert is built (IAM-11, `alert-logging-breakglass-signin`). Add a second account (IAM-11b, waits for safe access) |
 | Day-to-day admin accounts | `ss.<id>@arlpsu.onmicrosoft.us`. Eligible for Global Administrator through PIM, so activate the role before doing admin work |
 | MFA for `ss.` accounts | Microsoft Authenticator |
 

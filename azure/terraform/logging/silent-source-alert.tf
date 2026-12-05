@@ -24,7 +24,7 @@ resource "azurerm_monitor_scheduled_query_rules_alert_v2" "silent_activity_log" 
   resource_group_name  = azurerm_resource_group.logging.name
   location             = azurerm_resource_group.logging.location
   display_name         = "Activity Log source silent"
-  description          = "A monitored subscription has sent no Activity Log rows to log-arlpsu in ${local.alerts.silent_source_activity_log_days} day(s). Check its diagnostic setting (diag-activity-log-arlpsu), then write the setting once (portal save or an identical az rest PUT) and confirm rows. Quiet subscriptions can trip this, so tune the threshold from real gaps. Runbook: azure/docs/logging-design.md, decision 7."
+  description          = "A monitored subscription has sent no Activity Log rows to log-arlpsu in ${local.alerts.silent_source_activity_log_days} day(s). Check its diagnostic setting (diag-activity-log-arlpsu), then write the setting once (portal save or an identical az rest PUT) and confirm rows. Quiet subscriptions can trip this, so tune the threshold from real gaps."
   severity             = 2
   enabled              = true
   scopes               = [azurerm_log_analytics_workspace.central.id]
@@ -62,7 +62,7 @@ resource "azurerm_monitor_scheduled_query_rules_alert_v2" "silent_entra" {
   resource_group_name  = azurerm_resource_group.logging.name
   location             = azurerm_resource_group.logging.location
   display_name         = "Entra log source silent"
-  description          = "SigninLogs or AuditLogs has sent no rows to log-arlpsu in ${local.alerts.silent_source_entra_days} day(s). Check the Entra diagnostic setting (diag-entra-log-arlpsu) in Entra ID, Diagnostic settings, then write it once and confirm rows. Quiet weekends can trip this. Runbook: azure/docs/logging-design.md, decision 7."
+  description          = "SigninLogs or AuditLogs has sent no rows to log-arlpsu in ${local.alerts.silent_source_entra_days} day(s). Check the Entra diagnostic setting (diag-entra-log-arlpsu) in Entra ID, Diagnostic settings, then write it once and confirm rows. Quiet weekends can trip this."
   severity             = 2
   enabled              = true
   scopes               = [azurerm_log_analytics_workspace.central.id]

@@ -70,7 +70,7 @@ Directional only, from memory of the landing zone guidance. This was not checked
 1. **Alerts on role and policy assignment changes at `mg-arlpsu`.** Blocked. Management group events arrive only partly (2 of 7 in the second test), so an alert could miss a real change. A Microsoft case is to be filed (LOG-07 build record).
 2. **Alert policy and delete protection.** A policy that creates the deleted-setting alert on every subscription, and a test of `denyAction` to block diagnostic setting deletes. Follow-up, not built.
 3. **LOG-02 immutability policy stays unlocked.** John said do not lock (2026-12-04). Subscription cancellation deletes data regardless, and locking a default policy does not retroactively lock existing blob versions (Microsoft documentation, per an external review, not yet checked by us).
-4. **Still to build in LOG-07:** PIM activation alerts, break-glass sign-in alerts, the workspace Resource Health alert, and the Entra tenant-setting alert.
+4. **Still to build in LOG-07:** PIM activation alerts, the workspace Resource Health alert, and the Entra tenant-setting alert.
 
 ## Editing the diagram
 

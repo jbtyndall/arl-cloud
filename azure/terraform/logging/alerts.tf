@@ -16,7 +16,7 @@ resource "azurerm_monitor_activity_log_alert" "diagnostic_setting_deleted" {
   resource_group_name = azurerm_resource_group.logging.name
   location            = "global"
   scopes              = ["/subscriptions/${local.config.subscription_id}"]
-  description         = "A diagnostic setting was deleted in arlpsu-logarchive, so a log source may have stopped sending. Find who deleted it in the Activity Log, recreate the setting, and confirm data is arriving. Runbook: azure/docs/logging-design.md, decision 7."
+  description         = "A diagnostic setting was deleted in arlpsu-logarchive, so a log source may have stopped sending. Find who deleted it in the Activity Log, recreate the setting, and confirm data is arriving."
   tags                = local.tags
 
   criteria {

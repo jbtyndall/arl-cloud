@@ -8,6 +8,17 @@ This file holds rules only. Facts about accounts, profiles, IAM Identity Center,
 - When John says a specific person (e.g., the CFO) must perform an action, design for that person. Do not suggest John do it himself.
 - arlpsu (193147501194) is the commercial master payer. arlpsu-govcloud (117021256943) is its linked GovCloud account. Marketplace is commercial only.
 
+## Propose first
+
+- Present anything John may want to word or tune himself, and wait for his approval before writing it into code or config. That covers alert descriptions and email text, alert names, severities, thresholds, windows, and mute times, tag values, display names, and any other text people will read.
+- Show the exact wording or values in the plan (checkpoint 1), not only in the finished file. "The plan said an alert would be built" does not cover its description.
+- When a resource has a field like this and I fill it with a default, say so in the plan and show the default.
+- Checklist IDs (IAM-11, LOG-07), the checklist itself, and repo file paths appear only in the repo (docs, code comments, commit messages). Never put them in anything deployed: descriptions, display names, tags, or email text.
+
+## Commands for John
+
+- Before giving John a `!` command, work out where his shell is. His shell keeps its directory between `!` commands, so a `cd` that worked once fails the second time. Look at his last `!` command and its output for the directory. If it changed the directory, give the command without the `cd`. If it's unclear, give a command with an absolute path, or one that works from anywhere.
+
 ## AWS CLI
 
 - Always pass `--profile`. The default profile has no credentials.
