@@ -81,5 +81,10 @@
     "management_group": "<top management group name>",
     "setting_name": "diag-mg-activity-log-<workspace>",
     "categories": ["Administrative", "Policy"]
+  },
+  "pim_owner_notification": {
+    "enabled": false,
+    "management_group": "<top management group name>",
+    "additional_recipients": ["<team mailbox>"]
   }
 }

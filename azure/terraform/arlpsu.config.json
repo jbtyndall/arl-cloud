@@ -85,5 +85,10 @@
     "management_group": "mg-arlpsu",
     "setting_name": "diag-mg-activity-log-arlpsu",
     "categories": ["Administrative", "Policy"]
+  },
+  "pim_owner_notification": {
+    "enabled": true,
+    "management_group": "mg-arlpsu",
+    "additional_recipients": ["azure@arl.psu.edu"]
   }
 }

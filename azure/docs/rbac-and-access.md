@@ -54,7 +54,7 @@ Not yet recorded. Read them in PIM, Azure resources, `mg-arlpsu`, Settings, Owne
 | Require MFA on activation | On | |
 | Require justification | On | The justification lands in the Entra audit log |
 | Require approval | On, approvers are the other members of the group | With only ss.jbt8 in the group today, this waits on a second member (IAM-12). Self-approval is not allowed |
-| Notify on activation | A team mailbox, not a person | Someone besides the activator should know Owner went live |
+| Notify on activation | A team mailbox, not a person | Someone besides the activator should know Owner went live. **Set 2026-12-05:** `azure@arl.psu.edu` is an additional recipient on the activation alert, in `terraform/pim-owner-notification.tf`. Verified by a real activation |
 | Assignment condition | Restrict the roles Owner can grant: block Owner, User Access Administrator, and Role Based Access Control Administrator | Today the condition is "Allow user to assign all roles". Granting those three should be rare and go through Global Administrator elevation, which is logged |
 
 **Verify** that the restricted condition still lets the group do everything Terraform does, in particular the Kion Owner assignment on `mg-projects`. If it blocks that, Owner grants go through the elevation path above.
