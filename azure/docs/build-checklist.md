@@ -1,6 +1,6 @@
 # Azure Build Checklist
 
-Last updated: 2026-12-05
+Last updated: 2026-12-06
 
 The one list of what is built, what is open, and what comes next for Azure. Detail lives in the linked docs. Update this file whenever Azure changes, and renumber nothing. A finished item keeps its ID.
 
@@ -163,7 +163,7 @@ Detail: `guardrails-and-project-roles.md`. Each POL ID there is one policy or in
 
 | ID | Item | Status | Notes |
 |---|---|---|---|
-| DEF01 | Foundational CSPM (free) and the regulatory compliance dashboard on every subscription, with the security contact set to a team mailbox | Not started | GuardDuty and Security Hub equivalent. Before KION02. **Verify** plan availability in Azure Government |
+| DEF01 | Foundational CSPM (free) and the regulatory compliance dashboard on every subscription, with the security contact set to a team mailbox | In progress | GuardDuty and Security Hub equivalent. Before KION02. **Verify** plan availability in Azure Government. 2026-12-06: registered `Microsoft.Security` on `arlpsu-network` and `arlpsu-cloudops` (`arlpsu-logarchive` already had it). Set a placeholder security contact (`azure@arl.psu.edu`, 814-865-2886, alerts On at High, Owner role notifications On) on `arlpsu-logarchive`, `arlpsu-network`, and `arlpsu-cloudops`. **Switch to ARL CND (`unclass.CND@arl.psu.edu`, 814-865-3227, the AWS SECURITY alternate contact) after build and test, before DEF02**, to avoid false positives while testing. `arl-hub-sub` and `arl-its` left alone (teardown). Still open: CSPM and compliance dashboard, Azure Government plan availability, and how Kion-created subscriptions get the contact (built-in policies are audit-only; ALZ `Deploy-ASC-SecurityContacts` is the DeployIfNotExists candidate, not yet read) |
 | DEF02 | Decide the paid Defender plans (Servers, Storage, Key Vault, Resource Manager, and so on) and enable them by policy at `mg-arlpsu` | Not started | Discussion after the network design |
 
 ## BUD: Budgets
