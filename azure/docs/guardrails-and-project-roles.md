@@ -1,8 +1,8 @@
 # Azure Guardrails and Project Roles
 
-Last updated: 2026-12-05
+Last updated: 2026-12-06
 
-Status: DESIGN, nothing built or tested. This replaces the "Candidate policies" list in `networking/azure-networking-design.md` Section 9. Items marked **Verify** have not been checked against Azure Government documentation or the live tenant. Tracked as POL and KION-07 in `build-checklist.md`.
+Status: DESIGN. Nothing is built. Kion behavior in Azure was tested 2026-12-06 (KION02). This replaces the "Candidate policies" list in `networking/azure-networking-design.md` Section 9. Items marked **Verify** have not been checked against Azure Government documentation or the live tenant. Tracked as POL and KION-07 in `build-checklist.md`.
 
 ## Why this comes before Kion creates projects
 
@@ -69,8 +69,10 @@ Where the role is defined: Terraform, at `mg-arlpsu`, with assignable scope `mg-
 
 Open questions for KION-07:
 
-- What Kion does today for Azure: does a cloud access role assign a built-in role, a custom role, or create one? Tested in KION-02.
-- Whether Kion grants the role to an Entra group or to users. Also tested in KION-02.
+- **Answered 2026-12-06 (KION02, details in `../../kion/docs/kion-azure-behavior.md`):** a Kion cloud access role creates its own custom role definition per CAR in each subscription (`CT-Managed_AMGmg-platform_R<id><P|O>_P<project>_ct-role`). It is empty unless a Kion Azure Role is attached. Kion assigns it straight to the user, with no Entra group, after the user links their Azure account in Kion.
+- **Answered 2026-12-06:** Kion deploys a custom Kion Azure Role's permissions to that role, but creating the Kion Azure Role and every later sync write role definitions to every subscription Kion sees. Kion's service principal has Reader only on `mg-platform`, so those writes fail on `arlpsu-logarchive`, `arlpsu-network`, and `arlpsu-cloudops` unless it gets `Microsoft.Authorization/roleDefinitions/write` there. A temporary role granting that made the test pass.
+- Not tested: whether Kion can attach an existing custom role (the Terraform-built `ARL-ProjectAdmin`) instead of making its own copy.
+- **Proposed, not decided (John to choose before KION07 is built):** (a) put the `ARL-ProjectAdmin` permissions in a Kion Azure Role and give Kion's service principal a permanent role definition writer role on the platform subscriptions. That works, but the permissions then live in Kion and not in Terraform, and Kion can create and edit role definitions on the platform subscriptions. (b) Keep the Kion cloud access role empty and assign the Terraform-built `ARL-ProjectAdmin` to Entra groups outside Kion. That keeps the guardrail in reviewed source control but gives up Kion's per-user role mapping.
 - **Verify** that a subscription Owner cannot exempt itself from a policy assigned at `mg-arlpsu`. Creating an exemption needs `Microsoft.Authorization/policyAssignments/exempt/action` on the assignment's own scope. Test it in `arl-its-testproject`.
 - Whether `ProjectAdmin` alone is enough or projects also need a read-only role (`ViewOnlyAccess` in AWS).
 

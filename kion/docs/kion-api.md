@@ -1,6 +1,6 @@
 # Kion API
 
-Last updated: 2026-12-03
+Last updated: 2026-12-06
 
 How to query and drive Kion's API for ARL. Found 2026-12-03 while attaching the Azure platform subscriptions (KION-09). Everything here was run against the live instance unless it says "untested."
 
@@ -8,7 +8,7 @@ How to query and drive Kion's API for ARL. Found 2026-12-03 while attaching the 
 
 | Item | Value |
 |---|---|
-| Base URL | `https://kion.arl.psu.edu` |
+| Base URL | `https://kion.arl.psu.edu/api`. Calls without `/api` return the web UI HTML with a 200, which is not JSON (found 2026-12-06). Paths below such as `/v3/account` sit under it |
 | Auth | `Authorization: Bearer <key>`. The key is a Kion App API key. John keeps it in the `KION_API_KEY` environment variable |
 | Version | Kion 3.17.6 |
 | Swagger UI | `https://kion.arl.psu.edu/swagger/` |
