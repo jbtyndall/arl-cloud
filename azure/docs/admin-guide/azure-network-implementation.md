@@ -12,7 +12,7 @@ This is the working guide for building the Azure network step by step. Each step
 | NET-01 | Decide hub topology, firewall, region, zones, Private DNS, and who vends project VNets | In progress |
 | NET-02 | Sign in from the command line | Done |
 | NET-03 | Management group and subscription layout | Done |
-| NET-04 | Create the Security and Management VNets | Not started |
+| NET-04 | Create the hub VNet `vnet-arlpsu-security` | Not started |
 | NET-05 | Deploy the VPN Gateway and submit the NETM ticket | Not started |
 | NET-06 | Deploy the firewalls and route tables | Not started |
 | NET-07 | DNS Private Resolver | Not started |
@@ -46,7 +46,9 @@ Resolve Section 5 of the design: hub topology, firewall, region, and zone approa
 
 2026-12-05: proposal and diagram written in Section 5 of the design doc. John decided the firewall (VM-Series, run by NETM through Panorama) and that on-premises, AWS, and Azure all reach each other. The rest awaits his approval. Open: VM-Series licensing, and why the four non-10 ARL routes exist (asked in the NET-05 ticket).
 
-2026-12-05: working assumption that NETM accepts VM-Series in Azure, not yet confirmed by NETM. The ARL network is 10.0.0.0/8, so 10.10.0.0/16 is ARL space and the old `arl-hub-sub` VNets on it must never connect. The route list for `lgw-its-arl` keeps all five AWS prefixes.
+2026-12-05: working assumption that NETM accepts VM-Series in Azure, not yet confirmed by NETM. The ARL network is 10.0.0.0/8, so 10.10.0.0/16 is ARL space and the old `arl-hub-sub` VNets on it must never connect. The route list for `lgw-arlpsu-arl` keeps all five AWS prefixes.
+
+2026-12-05: John chose one platform VNet. The DNS resolver moves into the hub (`vnet-arlpsu-security`), there is no Management VNet, and platform resources use the area `arlpsu`. Example projects are `arl-its-infrastructure` (10.252.192.0/22) and `arl-div-project` (10.252.64.0/24).
 
 ## NET-05: NETM ticket (draft)
 

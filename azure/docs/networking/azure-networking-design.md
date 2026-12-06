@@ -8,13 +8,27 @@ Status: Proposal. Nothing in this document has been built.
 
 Azure Government is an extension of the ARL unclassified network, built the same way as AWS GovCloud. On-premises, AWS, and Azure are three ARL datacenters, and all three reach each other. Each cloud connects to ARL with a site-to-site IPsec VPN. Traffic between AWS and Azure passes through ARL.
 
-In Azure, a hub VNet holds the VPN Gateway and a pair of Palo Alto VM-Series firewalls. Every project gets its own VNet, peered to the hub, and all of its traffic passes through those firewalls. NETM manages the firewalls through Panorama, the same as in AWS, and controls what moves between datacenters and what reaches the Internet.
+In Azure, one platform VNet, `vnet-arlpsu-security`, is the hub. It holds the VPN Gateway, a pair of Palo Alto VM-Series firewalls, and the DNS resolver. Every project gets its own VNet in its own subscription, peered to the hub, and all of its traffic passes through those firewalls. NETM manages the firewalls through Panorama, the same as in AWS, and controls what moves between datacenters and what reaches the Internet.
 
 The design reuses the AWS concepts wherever Azure allows it. Where Azure forces something different, this document says so, because those are the places operators will trip.
 
 ![Azure network architecture](../images/azure-network-architecture.png)
 
 Diagram source: `azure-network-architecture.drawio` in this folder.
+
+### Where everything lives
+
+| Subscription | Resource group | Resource | What it holds |
+|---|---|---|---|
+| `arlpsu-network` | `rg-arlpsu-network` | `vnet-arlpsu-security` (10.252.253.0/24) | The hub. VPN Gateway `vgw-arlpsu-security` to ARL, the two VM-Series firewalls, load balancers `lbe-arlpsu-security` (Internet side) and `lbi-arlpsu-security` (inside), and DNS Private Resolver `dnspr-arlpsu` with forwarding ruleset `dnsfrs-arlpsu`. Every project VNet peers here |
+| `arlpsu-network` | `rg-arlpsu-network` | Route table `rt-arlpsu-gateway` | Sends traffic from ARL through the firewalls (Section 7) |
+| `arlpsu-network` | `rg-arlpsu-dns` | Private DNS `privatelink` zones | One central set for every private endpoint in Azure (Section 5.9) |
+| `arl-its-infrastructure` (example project) | `rg-its-infrastructure-network` | `vnet-its-infrastructure` (10.252.192.0/22) and `rt-its-infrastructure` | ITS workloads. Built like any project VNet, with a larger range from the ITS block (Section 5.7) |
+| `arl-div-project` (example project) | `rg-div-project-network` | `vnet-div-project` (10.252.64.0/24) and `rt-div-project` | A division project. The standard project VNet (Section 5.7) |
+
+`arlpsu-network` holds only network plumbing. No servers go in it. Servers, including the SysAdmins' (Exchange witness, Rancher nodes, job servers), go in a project subscription that Kion creates in `mg-projects`. ITS workloads use `arl-its-infrastructure`.
+
+Platform resources use the area `arlpsu`. Project resources use the project subscription name without the `arl-` prefix, so `arl-div-project` becomes `div-project`.
 
 ## 2. Design decisions
 
@@ -23,7 +37,7 @@ Diagram source: `azure-network-architecture.drawio` in this folder.
 | 1 | Azure is a third ARL datacenter. On-premises, AWS, and Azure all reach each other, subject to firewall policy | NETM, ITS |
 | 2 | Palo Alto VM-Series firewalls, managed by NETM through Panorama, active/active across two availability zones | NETM |
 | 3 | Hub VNet with peering, not Virtual WAN | Cloud team |
-| 4 | Separate Security and Management VNets, mirroring AWS | Cloud team |
+| 4 | One platform VNet. The DNS resolver lives in the hub, with no separate Management VNet | Cloud team |
 | 5 | US Gov Virginia is the only allowed region | Cloud team |
 | 6 | No Shared VNet. Every project gets its own VNet | Cloud team |
 | 7 | One standard project VNet layout | Cloud team |
@@ -44,8 +58,8 @@ Section 5 gives the reasoning for each.
 | **VPN Gateway** | Azure's IPsec VPN endpoint. It lives in a subnet that must be named `GatewaySubnet` |
 | **ILB** | Internal load balancer. With HA ports, it sends all traffic to whichever firewalls are healthy |
 | **CAP** | Cloud Access Point. The network boundary between ARL and the cloud |
-| **Security VNet** | The hub. Holds the VPN Gateway, the firewalls, and their load balancers (SCCA VDSS equivalent) |
-| **Management VNet** | Holds shared services such as DNS (SCCA VDMS equivalent) |
+| **Hub** | Azure's name for the central VNet in a hub-and-spoke network. Here it is `vnet-arlpsu-security` (SCCA VDSS equivalent) |
+| **Spoke** | A VNet peered to the hub. Every project VNet is a spoke |
 | **NETM** | The ARL network team. Owns the on-premises VPN firewalls, Panorama, and the cloud firewall policy |
 
 ## 4. Where Azure differs from AWS
@@ -84,7 +98,7 @@ Azure runs the same firewall as AWS, managed by the same team with the same tool
 
 Azure Firewall was considered. It's managed and needs no patching, but it would give NETM a second policy model and a second toolset. NETM already runs VM-Series through Panorama, so consistency wins.
 
-The design uses two firewalls, `vm-its-fw01` in zone 1 and `vm-its-fw02` in zone 2. Both are active and sit between an internal load balancer and a public load balancer, which is Palo Alto's reference design for Azure. AWS uses a single-AZ active/standby pair because multi-AZ there would have needed API failover or BGP. Azure doesn't have that limitation, so the firewalls get zone redundancy without PAN-OS HA sync.
+The design uses two firewalls, `vm-arlpsu-fw01` in zone 1 and `vm-arlpsu-fw02` in zone 2. Both are active and sit between an internal load balancer and a public load balancer, which is Palo Alto's reference design for Azure. AWS uses a single-AZ active/standby pair because multi-AZ there would have needed API failover or BGP. Azure doesn't have that limitation, so the firewalls get zone redundancy without PAN-OS HA sync.
 
 What NETM needs to know:
 
@@ -98,9 +112,11 @@ Before the build, three details need confirming against Palo Alto's current Azur
 
 ARL has a handful of projects and one VPN. Virtual WAN costs more, needs routing intent to insert third-party firewalls, and adds a layer of abstraction the SysAdmins would have to troubleshoot without seeing inside it. A hub VNet is closest to the AWS design and the easiest to explain. The tradeoff is a route table on every project subnet. Terraform builds those, and Azure Policy enforces them.
 
-### 5.4 Separate Security and Management VNets
+### 5.4 One platform VNet, with no Management VNet
 
-This matches the Security and Management VPCs in AWS. The Management VNet peers to the hub like any other spoke, and its traffic goes through the firewalls. The separation costs nothing: the DNS forwarding ruleset links directly to each project VNet and doesn't need a peering to the Management VNet.
+AWS has separate Security and Management VPCs. Azure doesn't need the Management VNet. Servers can't go in it, because a VM must be in the same subscription as its VNet and servers belong in project subscriptions. That would leave the DNS resolver as its only resource, so the resolver goes in the hub instead. This saves a VNet, a peering, and a route table, and removes the piece operators would most likely ask about.
+
+The tradeoff: DNS queries between ARL and the resolver don't pass through the Azure firewalls. They still cross NETM's VPN firewalls at ARL.
 
 ### 5.5 Region: US Gov Virginia only
 
@@ -114,16 +130,23 @@ The earlier draft copied the AWS Shared VPC, and Azure can't do that. AWS shares
 
 ### 5.7 Standard project VNet
 
-Each project subscription gets the same layout:
+Each project subscription gets the same layout. A standard project gets a /24. ITS gets a larger range from the ITS block because it runs many servers, and possibly Kubernetes, which uses more addresses:
 
 | Resource | Name | Detail |
 |---|---|---|
 | Resource group | `rg-<project>-network` | Owned by the cloud team, with a delete lock |
-| VNet | `vnet-<project>` | A /24 from 10.252.64.0/18, peered to the hub |
-| Workload subnet | `snet-<project>-workload` | The first /25 |
-| Private endpoint subnet | `snet-<project>-privateendpoints` | A /27 from the second /25 |
-| Reserved | | The rest of the second /25, held on request for services that need a dedicated subnet (App Service, PostgreSQL Flexible Server, Container Apps) |
+| VNet | `vnet-<project>` | A /24 from 10.252.64.0/18 (ITS: a /22 from 10.252.192.0/18), peered to the hub |
+| Workload subnet | `snet-<project>-workload` | The first half of the VNet |
+| Private endpoint subnet | `snet-<project>-privateendpoints` | A /27 at the start of the second half |
+| Reserved | | The rest of the second half, held on request for services that need a dedicated subnet (App Service, PostgreSQL Flexible Server, Container Apps) |
 | Route table | `rt-<project>` | Default route to the firewalls |
+
+The two example projects:
+
+| Project | VNet | Address space | Workload subnet | Private endpoint subnet | Reserved |
+|---|---|---|---|---|---|
+| `arl-div-project` | `vnet-div-project` | 10.252.64.0/24 | `snet-div-project-workload` 10.252.64.0/25 | `snet-div-project-privateendpoints` 10.252.64.128/27 | 10.252.64.160 through 10.252.64.255 |
+| `arl-its-infrastructure` | `vnet-its-infrastructure` | 10.252.192.0/22 | `snet-its-infrastructure-workload` 10.252.192.0/23 | `snet-its-infrastructure-privateendpoints` 10.252.194.0/27 | 10.252.194.32 through 10.252.195.255 |
 
 Project admins manage NSGs on their own subnets, the same way they manage security groups in AWS. They can't change the VNet, subnets, routes, or peering. The project role and Azure Policy enforce that.
 
@@ -135,14 +158,14 @@ The cloud team builds project networks with Terraform, from a list of projects i
 
 1. Kion creates the project subscription.
 2. The project requests a network through a ticket.
-3. The cloud team adds the project to the config file, records its /24 in `azure-ip-allocations.md`, and runs Terraform.
+3. The cloud team adds the project to the config file, records its address space in `azure-ip-allocations.md`, and runs Terraform.
 4. Terraform builds the resource group, lock, VNet, subnets, route table, both sides of the peering, the DNS link, and the project's route on the gateway subnet.
 
 The network is a security control, so its changes go through reviewed source control. Peering also needs write access to the hub, and Kion has no business in `arlpsu-network`. Once the manual process works, Kion can trigger it.
 
 ### 5.9 Central Private DNS
 
-All `privatelink` zones live in one place: resource group `rg-its-dns` in `arlpsu-network`, linked to the hub and the Management VNet. Azure Policy blocks project-created `privatelink` zones and registers every new private endpoint in the central zones automatically. Projects get working DNS for private endpoints without touching DNS. `arl-hub-sub` shows the alternative: dozens of per-project zones linked to whatever VNet happened to exist.
+All `privatelink` zones live in one place: resource group `rg-arlpsu-dns` in `arlpsu-network`, linked to the hub and to every project VNet. Azure Policy blocks project-created `privatelink` zones and registers every new private endpoint in the central zones automatically. Projects get working DNS for private endpoints without touching DNS. `arl-hub-sub` shows the alternative: dozens of per-project zones linked to whatever VNet happened to exist.
 
 Starter zones use Microsoft's Azure Government zone names. Others are added on request.
 
@@ -175,45 +198,44 @@ Azure has 10.252.0.0/16, separate from AWS GovCloud's 10.251.0.0/16. A VNet's fi
 | 10.252.0.0/18 | Held for future platform services. Nothing built |
 | 10.252.64.0/18 | Project VNets, one /24 each, 10.252.64.0 through 10.252.127.0 |
 | 10.252.128.0/18 | Future project VNets, 10.252.128.0 through 10.252.191.0 |
-| 10.252.192.0/18 | ITS VNets |
-| 10.252.253.0/24 | `vnet-its-security` (hub) |
-| 10.252.254.0/24 | `vnet-its-management` |
+| 10.252.192.0/18 | ITS VNets. `vnet-its-infrastructure` is 10.252.192.0/22 |
+| 10.252.253.0/24 | `vnet-arlpsu-security` (hub) |
+| 10.252.254.0/24 | Unassigned. Held for the platform |
 | 10.252.255.0/24 | Unassigned. AWS uses this slot for the Kion VPC, and Kion runs in AWS |
 
 Platform subnets:
 
 | VNet | Subnet | CIDR | Use |
 |---|---|---|---|
-| `vnet-its-security` | `GatewaySubnet` | 10.252.253.0/27 | VPN Gateway. Azure requires this name |
-| | `snet-its-security-mgmt` | 10.252.253.32/27 | Firewall management interfaces (Panorama) |
+| `vnet-arlpsu-security` | `GatewaySubnet` | 10.252.253.0/27 | VPN Gateway. Azure requires this name |
+| | `snet-arlpsu-security-mgmt` | 10.252.253.32/27 | Firewall management interfaces (Panorama) |
 | | (unallocated) | 10.252.253.64/27 | Was the HA sync subnet. The Azure design doesn't need it |
-| | `snet-its-security-public` | 10.252.253.96/27 | Firewall untrust interfaces, behind `lbe-its-security` |
-| | `snet-its-security-private` | 10.252.253.128/27 | Firewall trust interfaces. The `lbi-its-security` frontend is 10.252.253.132 |
-| | (unallocated) | 10.252.253.160/27 and 10.252.253.192/26 | |
-| `vnet-its-management` | `snet-its-management-dns-inbound` | 10.252.254.0/28 | DNS resolver inbound endpoint, 10.252.254.4. ARL DNS forwards here |
-| | `snet-its-management-dns-outbound` | 10.252.254.16/28 | DNS resolver outbound endpoint |
-| | `snet-its-management` | 10.252.254.128/25 | Management servers |
-| | (unallocated) | 10.252.254.32/27 and 10.252.254.64/26 | |
+| | `snet-arlpsu-security-public` | 10.252.253.96/27 | Firewall untrust interfaces, behind `lbe-arlpsu-security` |
+| | `snet-arlpsu-security-private` | 10.252.253.128/27 | Firewall trust interfaces. The `lbi-arlpsu-security` frontend is 10.252.253.132 |
+| | `snet-arlpsu-security-dns-inbound` | 10.252.253.160/28 | DNS resolver inbound endpoint, static IP 10.252.253.164. ARL DNS forwards here |
+| | `snet-arlpsu-security-dns-outbound` | 10.252.253.176/28 | DNS resolver outbound endpoint |
+| | (unallocated) | 10.252.253.192/26 | |
 
-The ILB frontend is 10.252.253.132 because Azure reserves the first four addresses in every subnet. The address is fixed, so every project route table points at it.
+The ILB frontend is 10.252.253.132 and the resolver is 10.252.253.164 because Azure reserves the first four addresses in every subnet. The address is fixed, so every project route table points at it.
 
 ## 7. Routing
 
 | Route table | Attached to | Routes |
 |---|---|---|
-| `rt-its-gateway` | `GatewaySubnet` | One route per project /24, plus one for the Management VNet, each to 10.252.253.132 |
+| `rt-arlpsu-gateway` | `GatewaySubnet` | One route per project VNet, matching its address space exactly (for example 10.252.64.0/24 and 10.252.192.0/22), each to 10.252.253.132 |
 | `rt-<project>` | Every subnet in a project VNet | `0.0.0.0/0` to 10.252.253.132 |
-| `rt-its-management` | Management VNet subnets | `0.0.0.0/0` to 10.252.253.132 |
 
-The gateway subnet needs one route per project because Azure always prefers the more specific route. A peered project VNet's /24 beats a summary like 10.252.64.0/18, so a summary route would let ARL traffic go straight to the project without passing the firewalls. A /24 UDR does win over the /24 peering route. Terraform adds each project's route when it builds the VNet, so nobody maintains this by hand.
+The gateway subnet needs one route per project because Azure always prefers the more specific route. A peered project VNet's /24 beats a summary like 10.252.64.0/18, so a summary route would let ARL traffic go straight to the project without passing the firewalls. A UDR of the same length as the peering route wins, so each route matches its VNet's address space exactly. Terraform adds each project's route when it builds the VNet, so nobody maintains this by hand.
 
-The firewall subnets need no UDRs. They're in the hub, so they learn the ARL routes from the VPN Gateway and the project routes from peering. Panorama reaches the firewall management interfaces directly, without passing through the firewalls, the same as in AWS.
+`rt-arlpsu-gateway` must keep BGP route propagation on. Microsoft doesn't support a `0.0.0.0/0` UDR or an NSG on `GatewaySubnet`, and the gateway stops working if propagation is disabled. The table above has only /24 routes, so it fits those rules.
+
+The firewall and DNS resolver subnets need no UDRs. They're in the hub, so they learn the ARL routes from the VPN Gateway and the project routes from peering. Panorama reaches the firewall management interfaces directly, without passing through the firewalls, the same as in AWS.
 
 ### Packet walk: ARL to a project
 
-1. A packet from ARL arrives over the IPsec tunnel at `vgw-its-security`.
-2. `rt-its-gateway` sends the project's /24 to 10.252.253.132.
-3. `lbi-its-security` picks a healthy firewall. The firewall allows or denies the packet and forwards it to the project VNet over peering.
+1. A packet from ARL arrives over the IPsec tunnel at `vgw-arlpsu-security`.
+2. `rt-arlpsu-gateway` sends the project's address space to 10.252.253.132.
+3. `lbi-arlpsu-security` picks a healthy firewall. The firewall allows or denies the packet and forwards it to the project VNet over peering.
 4. The reply follows the project's default route back to the ILB, which returns it to the same firewall.
 
 ### Packet walk: Azure to AWS
@@ -224,7 +246,7 @@ The firewall subnets need no UDRs. They're in the hub, so they learn the ARL rou
 
 ### Packet walk: inbound from the Internet
 
-1. A packet for a published service reaches a public IP on `lbe-its-security`.
+1. A packet for a published service reaches a public IP on `lbe-arlpsu-security`.
 2. The load balancer forwards it to a firewall's public interface. The firewall translates it to the service's private address and port.
 3. If allowed, it leaves the firewall's private interface and reaches the project VNet over peering.
 
@@ -232,14 +254,14 @@ The firewall subnets need no UDRs. They're in the hub, so they learn the ARL rou
 
 | Item | Detail |
 |---|---|
-| Azure side | `vgw-its-security`, a zone-redundant, route-based VPN Gateway in `GatewaySubnet` |
+| Azure side | `vgw-arlpsu-security`, a zone-redundant, route-based VPN Gateway in `GatewaySubnet`. Zone redundancy needs SKU VpnGw1AZ or higher and a Standard, zone-redundant public IP. The size is picked at build |
 | ARL side | ARL site-to-site VPN firewalls, owned by NETM |
-| Local network gateway | `lgw-its-arl`, with the ARL routes in Section 5.1 |
-| Connection | `con-its-arl` |
+| Local network gateway | `lgw-arlpsu-arl`, with the ARL routes in Section 5.1 |
+| Connection | `con-arlpsu-arl` |
 | Routing | Static routes, as in AWS. ARL doesn't run BGP, so the Azure gateway doesn't either unless NETM wants it |
 | Failover | Tunnel monitor on the ARL firewall, as in AWS |
 
-NETM receives a request once the gateway exists and has its public IP. The request covers the Azure gateway's public IP, the Azure range (10.252.0.0/16), the IKE/IPsec parameters, a pre-shared key delivered out of band, and the route and policy change that lets AWS and Azure reach each other. It also asks why the four non-10 ranges in Section 5.1 are routed to ARL, so the list on `lgw-its-arl` is confirmed before the build.
+NETM receives a request once the gateway exists and has its public IP. The request covers the Azure gateway's public IP, the Azure range (10.252.0.0/16), the IKE/IPsec parameters, a pre-shared key delivered out of band, and the route and policy change that lets AWS and Azure reach each other. It also asks why the four non-10 ranges in Section 5.1 are routed to ARL, so the list on `lgw-arlpsu-arl` is confirmed before the build.
 
 ## 9. Guardrails
 
@@ -247,10 +269,10 @@ The policy baseline and the project role are in `../guardrails-and-project-roles
 
 | Policy | Value |
 |---|---|
-| Allowed locations | `usgovvirginia` |
-| Peering only to the hub | `/subscriptions/ddee1796-d605-49dc-bbcb-6dd5f3f492dc/resourceGroups/rg-its-network/providers/Microsoft.Network/virtualNetworks/vnet-its-security` |
+| Allowed locations | `usgovvirginia`, through two built-in policies. "Allowed locations" skips resource groups and resources in the `global` region, such as Private DNS zones. "Allowed locations for resource groups" covers resource groups |
+| Peering only to the hub | `/subscriptions/ddee1796-d605-49dc-bbcb-6dd5f3f492dc/resourceGroups/rg-arlpsu-network/providers/Microsoft.Network/virtualNetworks/vnet-arlpsu-security` |
 | Default route to the firewalls | Next hop type `VirtualAppliance`, address 10.252.253.132 |
-| Central Private DNS | The zones in Section 5.9, in `rg-its-dns` |
+| Central Private DNS | The zones in Section 5.9, in `rg-arlpsu-dns` |
 
 The names and addresses are fixed by this design, so the policies can be written and tested before the network exists.
 
@@ -258,8 +280,8 @@ The names and addresses are fixed by this design, so the policies can be written
 
 Azure's built-in DNS (168.63.129.16) resolves Azure names, plus the central `privatelink` zones for any VNet linked to them.
 
-- **Azure resolving ARL names.** `dnspr-its` in the Management VNet forwards `arl.psu.edu` and `10.in-addr.arpa` to the ARL DNS servers through a forwarding ruleset (`dnsfrs-its`) linked to every project VNet. This matches the Route 53 Resolver rules in AWS.
-- **ARL resolving Azure private endpoints.** ARL DNS needs conditional forwarders to the inbound endpoint at 10.252.254.4. Per Microsoft, the forwarders cover the public service domains (for example `blob.core.usgovcloudapi.net`), not the `privatelink` zones, so the normal names resolve to the private endpoint. This is a request to ARL's DNS owner.
+- **Azure resolving ARL names.** `dnspr-arlpsu` in the hub forwards `arl.psu.edu` and `10.in-addr.arpa` to the ARL DNS servers through a forwarding ruleset (`dnsfrs-arlpsu`) linked to every project VNet. This matches the Route 53 Resolver rules in AWS.
+- **ARL resolving Azure private endpoints.** ARL DNS needs conditional forwarders to the inbound endpoint at 10.252.253.164. Per Microsoft, the forwarders cover the public service domains (for example `blob.core.usgovcloudapi.net`), not the `privatelink` zones, so the normal names resolve to the private endpoint. This is a request to ARL's DNS owner.
 - **AWS resolving Azure private endpoints.** Not planned. If an AWS system needs an Azure private endpoint, Route 53 rules for that service get added then.
 
 ## 11. Existing resources
@@ -272,10 +294,7 @@ Azure's built-in DNS (168.63.129.16) resolves Azure names, plus the central `pri
 |---|---|
 | VM-Series licensing for Azure | NETM |
 | Why 128.118.0.0/16, 146.186.0.0/16, 172.16.0.0/12, and 192.168.0.0/16 are routed to ARL, asked in the VPN request (Section 8) | NETM |
-| Firewall interface layout, management access, and outbound NAT, checked against Palo Alto's Azure guide | Cloud team |
-| VPN Gateway zone-redundant options and DNS Private Resolver availability in US Gov Virginia | Cloud team |
-| Route table behavior on `GatewaySubnet` and the DNS resolver subnets | Cloud team |
-| Allowed locations policy handling of global resources | Cloud team |
+| Firewall interface layout, management access, and outbound NAT. Palo Alto's online Azure pages don't cover them. Settle them with NETM against Palo Alto's Azure reference architecture before NET06 | Cloud team, NETM |
 
 ## 13. Verified
 
@@ -286,6 +305,12 @@ Azure's built-in DNS (168.63.129.16) resolves Azure names, plus the central `pri
 | Resource name prefixes (`lbi`, `lbe`, `vgw`, `lgw`, `con`, `dnspr`, `dnsfrs`, `pip`, `rt`, `peer`, `pep`) | Microsoft Learn, Cloud Adoption Framework abbreviation list | 2026-12-05 |
 | AWS already routes 10.0.0.0/8 to ARL over the VPN | AWS design, `aws/govcloud/docs/networking/images/arl-aws-networking-design.png` | 2026-12-05 |
 | The AWS Transit Gateway spoke route table sends 10.0.0.0/8, 128.118.0.0/16, 146.186.0.0/16, 172.16.0.0/12, and 192.168.0.0/16 to the VPN | Read live during IT-232902 (`tickets/it-232902.md`) | 2026-12-03 |
+| VPN Gateways and DNS Private Resolver are offered in US Gov Virginia | `az provider show -n Microsoft.Network` in the ARL tenant | 2026-12-05 |
+| Zone-redundant VPN Gateway needs VpnGw1AZ or higher (not Basic) and a Standard, zone-redundant public IP | Microsoft Learn, "Reliability in Azure Virtual Network Gateways" | 2026-12-05 |
+| `GatewaySubnet` doesn't support a `0.0.0.0/0` UDR or an NSG and needs BGP route propagation on | Microsoft Learn, "Azure VPN Gateway configuration settings," Gateway subnet | 2026-12-05 |
+| DNS resolver subnets are /28 to /24, delegated to `Microsoft.Network/dnsResolvers`, one endpoint each. No route table restriction is documented. A static inbound IP can't be a reserved address, so 10.252.253.164 is valid | Microsoft Learn, "Azure DNS Private Resolver overview" and "endpoints and rulesets" | 2026-12-05 |
+| Built-in "Allowed locations" (`e56962a6-4747-49cd-b67b-bf8b01975c4c`) excludes resource groups, B2C directories, and `global` resources. "Allowed locations for resource groups" is `e765b5de-1225-4ba3-bd56-1ac6695af988` | `az policy definition show` in the ARL tenant | 2026-12-05 |
+| VM-Series (`paloaltonetworks` offer `vmseries-flex`) is in the US Gov Virginia marketplace with BYOL, PAYG bundle, and federal bundle SKUs. Latest BYOL Gen2 image is 12.2.3 | `az vm image list-skus` and `az vm image list` in the ARL tenant | 2026-12-05 |
 | The ARL network is 10.0.0.0/8. 128.118.0.0/16 and 146.186.0.0/16 are Penn State address space | John Tyndall | 2026-12-05 |
 
 ## 14. Future work

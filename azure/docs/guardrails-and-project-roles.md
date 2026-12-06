@@ -1,6 +1,6 @@
 # Azure Guardrails and Project Roles
 
-Last updated: 2026-12-02
+Last updated: 2026-12-05
 
 Status: DESIGN, nothing built or tested. This replaces the "Candidate policies" list in `networking/azure-networking-design.md` Section 9. Items marked **Verify** have not been checked against Azure Government documentation or the live tenant. Tracked as POL and KION-07 in `build-checklist.md`.
 
@@ -35,7 +35,7 @@ Assigned at `mg-arlpsu`. `mg-platform` is excluded with `notScopes` where a poli
 
 | ID | Policy | Effect | Scope | Mirrors |
 |---|---|---|---|---|
-| POL-01 | Allowed locations: `usgovvirginia` plus the paired region chosen in NET-01 | Deny | `mg-arlpsu` | None in AWS (GovCloud is one partition) |
+| POL-01 | Allowed locations: `usgovvirginia` only (NET-01). Uses the built-in policies for resources and for resource groups | Deny | `mg-arlpsu` | None in AWS (GovCloud is one partition) |
 | POL-02 | NIST SP 800-171 Rev. 2 built-in initiative | Audit | `mg-arlpsu` | Security Hub standards. Replaces the subscription-level assignment in `arl-hub-sub` |
 | POL-03 | Deny public IP addresses | Deny | `mg-arlpsu`, `notScopes` `mg-platform` | `ARL-Guardrails-DenyIGW` |
 | POL-04 | Deny VNet peering unless the remote VNet is the hub | Deny | `mg-arlpsu`, `notScopes` `mg-platform` | `ARL-Guardrails-DenyIGW` (peering) |

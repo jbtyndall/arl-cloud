@@ -2,25 +2,39 @@
 
 Last updated: 2026-12-05
 
-The NET01 proposal (`azure-networking-design.md`, Section 6) replaces the table below once approved: no Shared VNet, no HA sync subnet, and names that follow `../naming-and-tagging.md`. The table below is the PLAN. It does not match what is deployed. See "As found" at the bottom. Azure reserves 5 addresses in every subnet. The block 10.252.0.0/16 does not overlap AWS GovCloud (10.251.0.0/16).
+This is the PLAN from the NET01 proposal (`azure-networking-design.md`, Section 6), pending approval. Nothing in it is built. It does not match what is deployed in `arl-hub-sub`. See "As found" at the bottom. Azure reserves 5 addresses in every subnet. The block 10.252.0.0/16 does not overlap AWS GovCloud (10.251.0.0/16).
 
-| VNet | VNet CIDR | Subnet | Subnet CIDR | Notes |
-|---|---|---|---|---|
-| **its-shared-vnet** | **10.252.0.0/18** | | | **Shared VNet in the arlpsu-network subscription.** Hosts shared subnets for projects not requiring VNet-level isolation |
-| **its-security-vnet** | **10.252.253.0/24** | | | **Security VNet in the arlpsu-network subscription** (subnet plan is a proposal, pending firewall decision) |
-| | | GatewaySubnet | 10.252.253.0/27 | VPN Gateway. Name is required by Azure |
-| | | its-security-mgmt-subnet | 10.252.253.32/27 | Firewall management interfaces |
-| | | its-security-fwha-subnet | 10.252.253.64/27 | Firewall HA sync (VM-Series only) |
-| | | its-security-public-subnet | 10.252.253.96/27 | Firewall Internet-facing interfaces |
-| | | its-security-private-subnet | 10.252.253.128/27 | Firewall internal interfaces and ILB frontend |
-| | | AzureFirewallSubnet | 10.252.253.192/26 | Only if Azure Firewall is chosen. Must be /26 or larger. Name is required |
-| **its-management-vnet** | **10.252.254.0/24** | | | **Management VNet in the arlpsu-network subscription** |
-| | | its-management-dns-inbound-subnet | 10.252.254.0/28 | DNS Private Resolver inbound endpoint (/28 minimum) |
-| | | its-management-dns-outbound-subnet | 10.252.254.16/28 | DNS Private Resolver outbound endpoint (/28 minimum) |
-| | | its-management-subnet | 10.252.254.128/25 | Management servers |
-| | | \<unallocated\> | 10.252.254.32/27 and 10.252.254.64/26 | Unallocated |
+| VNet | Subscription | VNet CIDR | Subnet | Subnet CIDR | Notes |
+|---|---|---|---|---|---|
+| **vnet-arlpsu-security** | `arlpsu-network` | **10.252.253.0/24** | | | **The hub.** Gateway, firewalls, load balancers, and DNS resolver. No servers |
+| | | | GatewaySubnet | 10.252.253.0/27 | VPN Gateway. Name is required by Azure |
+| | | | snet-arlpsu-security-mgmt | 10.252.253.32/27 | Firewall management interfaces |
+| | | | \<unallocated\> | 10.252.253.64/27 | Was the HA sync subnet. Not needed in Azure |
+| | | | snet-arlpsu-security-public | 10.252.253.96/27 | Firewall Internet-facing interfaces, behind `lbe-arlpsu-security` |
+| | | | snet-arlpsu-security-private | 10.252.253.128/27 | Firewall internal interfaces. `lbi-arlpsu-security` frontend 10.252.253.132 |
+| | | | snet-arlpsu-security-dns-inbound | 10.252.253.160/28 | DNS Private Resolver inbound endpoint, static IP 10.252.253.164 |
+| | | | snet-arlpsu-security-dns-outbound | 10.252.253.176/28 | DNS Private Resolver outbound endpoint |
+| | | | \<unallocated\> | 10.252.253.192/26 | |
+| **vnet-its-infrastructure** | `arl-its-infrastructure` | **10.252.192.0/22** | | | **ITS workloads** (example project). From the ITS block 10.252.192.0/18 |
+| | | | snet-its-infrastructure-workload | 10.252.192.0/23 | Servers |
+| | | | snet-its-infrastructure-privateendpoints | 10.252.194.0/27 | Private endpoints |
+| | | | \<reserved\> | 10.252.194.32 through 10.252.195.255 | Dedicated subnets on request |
+| **vnet-div-project** | `arl-div-project` | **10.252.64.0/24** | | | **Standard project** (example). From the project block 10.252.64.0/18 |
+| | | | snet-div-project-workload | 10.252.64.0/25 | Servers |
+| | | | snet-div-project-privateendpoints | 10.252.64.128/27 | Private endpoints |
+| | | | \<reserved\> | 10.252.64.160 through 10.252.64.255 | Dedicated subnets on request |
 
-Project VNets (10.252.64.0/18) are allocated as subscriptions are onboarded. Record each one here as `<project>-vnet`, a /24, with the Kion project name in the notes.
+| Range | Use |
+|---|---|
+| 10.252.0.0/18 | Held for future platform services |
+| 10.252.64.0/18 | Project VNets, one /24 each |
+| 10.252.128.0/18 | Future project VNets |
+| 10.252.192.0/18 | ITS VNets |
+| 10.252.253.0/24 | `vnet-arlpsu-security` |
+| 10.252.254.0/24 | Unassigned. Held for the platform |
+| 10.252.255.0/24 | Unassigned. AWS uses this slot for the Kion VPC |
+
+Project VNets are allocated as subscriptions are onboarded. Record each one here as `vnet-<project>`, where `<project>` is the subscription name without `arl-`, with the Kion project name in the notes.
 
 ## As found (2026-12-01, read-only inventory of arl-hub-sub)
 
