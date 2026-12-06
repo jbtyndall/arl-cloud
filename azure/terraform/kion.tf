@@ -68,6 +68,39 @@ resource "azurerm_role_assignment" "kion_platform_reader" {
   principal_type       = "ServicePrincipal"
 }
 
+/**
+ * Kion writes a custom role definition to every subscription it can see, both when a Kion Azure Role is
+ * created (a validation role) and on every sync (proven in the KION02 test, 2026-12-06). Reader on
+ * the platform management group makes those writes fail. This role holds only role definition writes and
+ * no role assignment actions, so Kion cannot grant anyone access on the platform subscriptions.
+ */
+resource "azurerm_role_definition" "kion_role_definition_writer" {
+  count = local.kion_platform_reader_enabled ? 1 : 0
+
+  name        = "Kion-RoleDefinition-Writer"
+  scope       = local.management_group_ids[local.config.kion.platform_management_group]
+  description = "Lets the Kion service principal create, update, and delete custom role definitions. Kion needs this on every subscription it manages to deploy cloud access roles. It grants no role assignments."
+
+  permissions {
+    actions = [
+      "Microsoft.Authorization/roleDefinitions/read",
+      "Microsoft.Authorization/roleDefinitions/write",
+      "Microsoft.Authorization/roleDefinitions/delete",
+    ]
+  }
+
+  assignable_scopes = [local.management_group_ids[local.config.kion.platform_management_group]]
+}
+
+resource "azurerm_role_assignment" "kion_platform_role_definition_writer" {
+  count = local.kion_platform_reader_enabled ? 1 : 0
+
+  scope              = local.management_group_ids[local.config.kion.platform_management_group]
+  role_definition_id = azurerm_role_definition.kion_role_definition_writer[0].role_definition_resource_id
+  principal_id       = azuread_service_principal.kion[0].object_id
+  principal_type     = "ServicePrincipal"
+}
+
 resource "azapi_resource" "kion_billing_role" {
   count = local.kion_enabled ? 1 : 0
 
