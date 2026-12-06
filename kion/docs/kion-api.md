@@ -53,6 +53,10 @@ Rules:
 |---|---|---|
 | `POST /v3/payer/3/link-account` with `account_number` (the subscription ID), `account_name`, and `account_type_id` 7 | Adds an Azure subscription to the cache. Changes nothing in Azure | `DELETE /v3/account-cache/{id}` (untested) |
 | `POST /v3/account-cache/{id}/convert/{project_id}?start_datecode=202612` | Attaches a cached account to a project. `start_datecode` is `YYYYMM` and is required. Kion then applies the project's cloud rules and access roles. Returns the new account ID as `record_id` | `DELETE /v3/account/revert/{id}` (untested) |
+| `DELETE /v3/project-cloud-access-role/{id}` | Deletes a project CAR. Kion removes its IAM role from the AWS accounts. Used 2026-12-06 on CAR 10 | Recreate the CAR with the same settings |
+| `POST /v3/project-cloud-access-role` with `name`, `project_id`, `aws_iam_role_name`, `account_ids`, `aws_iam_policies` (policy IDs), `user_group_ids`, and the access flags | Creates a project CAR. Returns `record_id`. Used 2026-12-06 for CAR 64 | `DELETE` it |
+
+`PATCH /v3/project-cloud-access-role/{id}` cannot change `aws_iam_role_name`. It is set at creation, so changing it means delete and recreate (2026-12-06, from the swagger).
 
 The swagger descriptions for `link-account` say "AWS account number". It works with an Azure subscription ID.
 
