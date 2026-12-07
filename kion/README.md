@@ -1,6 +1,6 @@
 # Kion
 
-Last updated: 2026-12-06
+Last updated: 2026-12-07
 
 Kion manages cloud accounts and cloud rules across clouds. Nothing beyond what is below has been documented yet.
 
@@ -16,6 +16,7 @@ Kion manages cloud accounts and cloud rules across clouds. Nothing beyond what i
 | `docs/kion-api.md` | How to query and drive the Kion API: auth, the IDs that look alike, the read-only and write calls used so far, and what Kion needs in Azure |
 | `docs/kion-azure-behavior.md` | What Kion does by itself when it creates and manages Azure subscriptions and roles, from the 2026-12-06 KION02 test. Includes the role definition write-scope problem |
 | `azure-roles/arl-project-admin.json` | Reviewed source for the Kion Azure Role `ARL-ProjectAdmin` (KION07). Kion's copy must match this file. Paste the contents into the role's permissions field in Kion |
+| `docs/kion-access-roles.md` | Plain-English walkthrough and diagram of how Kion user groups, cloud access roles, AWS IAM roles, and Azure roles fit together, and what to check when someone has no access |
 | `docs/azure-billing-source-setup.md` | Plan for connecting Kion to the Azure Government EA and enabling subscription creation |
 | `../azure/docs/guardrails-and-project-roles.md` | The Azure `ProjectAdmin` role and the Azure Policy baseline Kion projects get. Also records the AWS `CT-ProjectAdmin` role it mirrors |
 
