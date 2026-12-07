@@ -1,6 +1,6 @@
 # Azure Guardrails and Project Roles
 
-Last updated: 2026-12-06
+Last updated: 2026-12-07
 
 Status: DESIGN. Nothing is built. Kion behavior in Azure was tested 2026-12-06 (KION02). This replaces the "Candidate policies" list in `networking/azure-networking-design.md` Section 9. Items marked **Verify** have not been checked against Azure Government documentation or the live tenant. Tracked as POL and KION-07 in `build-checklist.md`.
 
@@ -46,6 +46,8 @@ Assigned at `mg-arlpsu`. `mg-platform` is excluded with `notScopes` where a poli
 | POL-09 | Require the `Billing Code` tag on subscriptions and resource groups | Audit, then Deny | `mg-projects` | Kion tag rules |
 | POL-10 | Activity Log diagnostic setting on every subscription, sending to the `arlpsu-logarchive` workspace | DeployIfNotExists | `mg-arlpsu` | Org trail. Tracked as LOG-05 |
 | POL-11 | Deny unencrypted or public storage and database settings (`allowBlobPublicAccess` false, minimum TLS 1.2, and so on) | Deny | `mg-arlpsu` | `ARL-RestrictServices` (RDS) and the S3 public access block |
+
+**POL-02 decided 2026-12-07 (John): assign with `DoNotEnforce`. The assignment carries a system-assigned managed identity with no roles.** Checked in Azure Government: the initiative is `03055927-78bd-4236-86c0-f36125a10dc9`, version 15.20.0, built-in, not deprecated. Four of its 183 policies default to `modify` or `deployIfNotExists` (the Guest Configuration extension on Windows and Linux VMs, and a system-assigned identity on VMs). With enforcement on, they would change VMs in every subscription. `DoNotEnforce` still reports compliance and matches the `arl-hub-sub` assignment (`a58abae8c9d74be0822f451c`). The two local Administrators group parameters have no default, so both are set to `na`, as on `arl-hub-sub`. The deprecated `logAnalyticsWorkspaceIDForVMAgents` is left unset, because the old value points at a workspace LEG-01 deletes. Revisit enforcement if TEN-07 confirms CUI. The first apply failed with `ResourceIdentityRequired`: Azure requires a managed identity on any assignment of this initiative, even in `DoNotEnforce` mode, because four of its policies deploy or modify. The identity is granted no roles, so it cannot change anything. Terraform: `azure/terraform/policy-nist-800-171.tf`. Applied 2026-12-07 and verified live: `DoNotEnforce`, system-assigned identity, no role assignments. Evaluated all five subscriptions on 2026-12-07 (done). `az policy state summarize` showed zeros while `az policy state list` had records, so use `list`.
 
 POL-04 to POL-07 depend on the network design (NET-01). The hub VNet ID, the firewall address, and the `privatelink` zone list come from it. Write them after NET-01 and before KION-02.
 

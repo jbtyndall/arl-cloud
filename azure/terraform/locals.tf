@@ -52,6 +52,8 @@ locals {
 
   activity_log_policy_enabled = try(local.config.activity_log_policy.enabled, false)
 
+  nist_800_171_enabled = try(local.config.nist_800_171.enabled, false)
+
   activity_log_policy_role_definition_ids = [
     "/providers/microsoft.authorization/roleDefinitions/749f88d5-cbae-40b8-bcfc-e573ddc772fa",
     "/providers/microsoft.authorization/roleDefinitions/92aaf0da-9dab-42b6-94a3-d43ce8d16293",
@@ -95,6 +97,10 @@ resource "terraform_data" "validate_config" {
     precondition {
       condition     = !local.activity_log_policy_enabled || contains(local.management_group_names, local.config.activity_log_policy.management_group)
       error_message = "activity_log_policy.management_group is not in management_groups."
+    }
+    precondition {
+      condition     = !local.nist_800_171_enabled || contains(local.management_group_names, local.config.nist_800_171.management_group)
+      error_message = "nist_800_171.management_group is not in management_groups."
     }
   }
 }

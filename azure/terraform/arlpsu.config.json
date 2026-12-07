@@ -80,6 +80,13 @@
     "storage_account_id": "/subscriptions/f0bd3630-f59b-4595-9886-75abdd8a7cd9/resourceGroups/rg-arlpsu-logarchive/providers/Microsoft.Storage/storageAccounts/starlpsulogarchive",
     "categories": ["Administrative", "Security", "ServiceHealth", "Alert", "Recommendation", "Policy", "Autoscale", "ResourceHealth"]
   },
+  "nist_800_171": {
+    "enabled": true,
+    "management_group": "mg-arlpsu",
+    "assignment_name": "nist-800-171-r2",
+    "location": "usgovvirginia",
+    "initiative_id": "03055927-78bd-4236-86c0-f36125a10dc9"
+  },
   "management_group_diagnostics": {
     "enabled": true,
     "management_group": "mg-arlpsu",
