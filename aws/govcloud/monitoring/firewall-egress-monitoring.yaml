@@ -1,0 +1,179 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  ITS firewall internet egress monitoring. Detects an active firewall that is up and passing internal
+  traffic but no longer forwarding HTTPS to the internet (the 2026-12-07 incident). Two signals: a canary in
+  the its-mgmt-vpc that opens HTTPS connections out through the firewall, and a metric on the Security VPC
+  flow log for HTTPS leaving the firewall's public interface. Alarms send email only through the existing
+  its-firewall-alerts topic. Deploy to arl-its (us-gov-west-1). See aws/govcloud/docs/firewall-egress-monitoring.md.
+
+Parameters:
+  MgmtVpcId:
+    Type: AWS::EC2::VPC::Id
+    Default: vpc-04c5d7e62155a2145
+    Description: its-mgmt-vpc. Its default route goes through the Transit Gateway and the firewall, like the project VPCs.
+  CanarySubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Default: subnet-045a748edec0c8ed5,subnet-0fba6612d3f9848b4,subnet-021240fe7616eb5b0
+    Description: its-mgmt-vpc prod subnets for the canary function.
+  CanaryTargets:
+    Type: String
+    Default: aws-sts=sts.us-gov-west-1.amazonaws.com,microsoft-login=login.microsoftonline.us
+    Description: Comma-separated name=host pairs. The canary opens TCP 443 to each. The alarm fires only when every target fails.
+  FlowLogGroupName:
+    Type: String
+    Default: /aws/vpc/flowlogs-paloalto-troubleshooting
+    Description: Existing Security VPC flow log group (ALL traffic, 60-second aggregation). This stack reads it and does not own it.
+  UntrustPrivateIp:
+    Type: String
+    Default: 10.251.253.71
+    Description: Private IP of the firewall public (untrust) interface. It moves to the other firewall on failover, so the metric follows the active unit.
+  MinimumHttpsPacketsPer5Minutes:
+    Type: Number
+    Default: 10000
+    Description: Alarm when HTTPS packets leaving the untrust interface stay below this per 5 minutes for 15 minutes. The lowest normal 5-minute value over 7 days was about 45,000 (one 6,900 outlier).
+  AlertTopicArn:
+    Type: String
+    Default: arn:aws-us-gov:sns:us-gov-west-1:890884507059:its-firewall-alerts
+    Description: Existing SNS topic from the arl-monitoring-firewall stack. Passed in, not imported, so either stack can be deleted alone.
+  LambdaRuntime:
+    Type: String
+    Default: python3.12
+  LogRetentionDays:
+    Type: Number
+    Default: 30
+
+Resources:
+  # ------------------------------------------------------------------ Canary
+  CanarySecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: its-firewall-egress-canary-sg
+      GroupDescription: Firewall egress canary. Outbound TCP 443 to the internet only. DNS to the VPC resolver is not filtered by security groups.
+      VpcId: !Ref MgmtVpcId
+      SecurityGroupEgress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+          Description: HTTPS to the canary targets, through the firewall
+
+  CanaryRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: its-firewall-egress-canary-role
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole
+
+  CanaryLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/its-firewall-egress-canary
+      RetentionInDays: !Ref LogRetentionDays
+
+  CanaryFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: CanaryLogGroup
+    Properties:
+      FunctionName: its-firewall-egress-canary
+      Description: Opens HTTPS connections to internet targets from the its-mgmt-vpc and logs whether the firewall passed them.
+      Runtime: !Ref LambdaRuntime
+      Handler: handler.handler
+      Code: lambda/egress_canary
+      Role: !GetAtt CanaryRole.Arn
+      Timeout: 30
+      MemorySize: 128
+      VpcConfig:
+        SubnetIds: !Ref CanarySubnetIds
+        SecurityGroupIds: [!Ref CanarySecurityGroup]
+      Environment:
+        Variables:
+          TARGETS: !Ref CanaryTargets
+          TARGET_PORT: "443"
+
+  CanarySchedule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: its-firewall-egress-canary-schedule
+      ScheduleExpression: rate(1 minute)
+      State: ENABLED
+      Targets:
+        - Id: canary
+          Arn: !GetAtt CanaryFunction.Arn
+
+  CanarySchedulePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref CanaryFunction
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt CanarySchedule.Arn
+
+  CanarySuccessFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref CanaryLogGroup
+      FilterPattern: '"AnyReachable=True"'
+      MetricTransformations:
+        - MetricNamespace: ARL/FirewallEgress
+          MetricName: EgressReachable
+          MetricValue: "1"
+
+  # ----------------------------------------------- Untrust HTTPS (flow log)
+  UntrustHttpsFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref FlowLogGroupName
+      FilterPattern: !Sub "[version, account, eni, src=${UntrustPrivateIp}, dst, srcport, dstport=443, protocol, packets, bytes, start, end, action, status]"
+      MetricTransformations:
+        - MetricNamespace: ARL/FirewallEgress
+          MetricName: UntrustHttpsPackets
+          MetricValue: $packets
+
+  # ------------------------------------------------------------------ Alarms
+  CanaryAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: its-fw-internet-egress-failed
+      AlarmDescription: "The firewall is up, but the canary in the management VPC has been unable to open HTTPS connections to the internet through it for 5 minutes, or the canary stopped reporting. Kion and anything else that calls AWS APIs is probably failing. Ask the network team to fail over to the standby firewall, and ask them to check the session table and NAT before anyone restarts the old one."
+      Namespace: ARL/FirewallEgress
+      MetricName: EgressReachable
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 5
+      DatapointsToAlarm: 5
+      Threshold: 1
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: breaching
+      AlarmActions: [!Ref AlertTopicArn]
+      OKActions: [!Ref AlertTopicArn]
+
+  UntrustHttpsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: its-fw-untrust-https-egress-stopped
+      AlarmDescription: "HTTPS leaving the firewall's public interface has fallen below 10,000 packets per 5 minutes for 15 minutes. Normal is at least 45,000. The firewall can look healthy on every other check while its internet path is dead. Check whether the canary alarm is also firing, then ask the network team to look at the firewall's internet path."
+      Namespace: ARL/FirewallEgress
+      MetricName: UntrustHttpsPackets
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 3
+      DatapointsToAlarm: 3
+      Threshold: !Ref MinimumHttpsPacketsPer5Minutes
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: breaching
+      AlarmActions: [!Ref AlertTopicArn]
+      OKActions: [!Ref AlertTopicArn]
+
+Outputs:
+  CanaryFunctionName:
+    Value: !Ref CanaryFunction
+  CanaryAlarmName:
+    Value: !Ref CanaryAlarm
+  UntrustHttpsAlarmName:
+    Value: !Ref UntrustHttpsAlarm

@@ -2,3 +2,4 @@ aws/govcloud/monitoring/packaged.yaml
 .venv/
 __pycache__/
 *.pyc
+aws/govcloud/monitoring/packaged-egress.yaml
