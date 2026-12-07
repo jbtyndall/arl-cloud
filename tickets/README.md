@@ -14,6 +14,7 @@ Records of ITS Service Desk tickets that need to be revisited later: what was as
 
 | Ticket | Subject | Status |
 |---|---|---|
+| [IT-230475](it-230475.md) | Close out AWS account OEX Communications 983619020005 | Draft reply, not sent |
 | [IT-232444](it-232444.md) | Move a locally running web application to ARL cloud | Waiting on requester |
 | [IT-232569](it-232569/README.md) | Amazon EC2 Instance Retirement from William Laplante (wxl5213) | Waiting on requester. Deadline 2026-12-10 00:05 UTC |
 | [IT-232902](it-232902.md) | ARL Access to our AWS GovCloud web application - Please assign to gov cloud team | Waiting on requester |

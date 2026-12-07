@@ -1,8 +1,10 @@
 # AWS Account Closure
 
-Last updated: 2026-11-29
+Last updated: 2026-12-07
 
 When a project with an associated AWS account is completed, if there is to be no further sustaining activity supported by overhead funds, the project account should be closed. GovCloud accounts are closed by closing their underlying commercial account.
+
+For the ordered run sheet, use [aws-account-closure-checklist.md](aws-account-closure-checklist.md). This document holds the reasoning and the closure log.
 
 References:
 

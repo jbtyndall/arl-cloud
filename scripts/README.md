@@ -1,6 +1,6 @@
 # Scripts
 
-Last updated: 2026-12-03
+Last updated: 2026-12-07
 
 PowerShell 7 scripts for operating the cloud environment. Lambda functions are Python and live with the platform they run on (for example `aws/govcloud/monitoring/`).
 
@@ -11,6 +11,8 @@ PowerShell 7 scripts for operating the cloud environment. Lambda functions are P
 | `aws/Add-SesRecipient.ps1` | Creates a recipient email identity in a sending account's SES |
 | `aws/Remove-SesRecipient.ps1` | Deletes a recipient email identity (email addresses only) |
 | `aws/Undo-SesOnboarding.ps1` | Backs out roles, recipients, and optionally the SCP attachment for one account |
+| `aws/Get-ProjectAwsInventory.ps1` | Read-only. Scans both GovCloud regions and sorts every resource as Project, Compliance, or Platform. Exits 1 if any list call failed. Takes about 2 minutes |
+| `aws/Remove-ProjectAwsResources.ps1` | Account closure cleanup. Deletes only Project resources that no stack owns, after printing the plan and asking for the account ID. Supports `-WhatIf`. **Live deletes are untested.** The only live run was OEX (554608397257) with an empty plan. Test it on the next closure and update this note |
 | `azure/New-TerraformStateBackend.ps1` | One-time, idempotent. Creates the locked-down storage account for Azure Terraform state in `arlpsu-cloudops`. Supports `-WhatIf` |
 | `azure/Get-AzureRbacState.ps1` | Read-only. Lists Azure role assignments, PIM eligibility, the default management group, and the `AZ-` groups, and flags dangling, standing-user, and expiring items. Exits 1 on any finding |
 
