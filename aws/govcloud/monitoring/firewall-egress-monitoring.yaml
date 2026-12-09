@@ -140,7 +140,7 @@ Resources:
     Type: AWS::CloudWatch::Alarm
     Properties:
       AlarmName: its-fw-internet-egress-failed
-      AlarmDescription: "The firewall is up, but the canary in the management VPC has been unable to open HTTPS connections to the internet through it for 5 minutes, or the canary stopped reporting. Kion and anything else that calls AWS APIs is probably failing. Ask the network team to fail over to the standby firewall, and ask them to check the session table and NAT before anyone restarts the old one."
+      AlarmDescription: "The firewall is not passing HTTPS to the internet (the canary has failed for 5 minutes, or it stopped reporting). Kion and other AWS API calls are probably failing. **Ask NETM to fail over to the standby**, and **ask them to check the session table and NAT before anyone restarts the old firewall.**"
       Namespace: ARL/FirewallEgress
       MetricName: EgressReachable
       Statistic: Sum
@@ -157,7 +157,7 @@ Resources:
     Type: AWS::CloudWatch::Alarm
     Properties:
       AlarmName: its-fw-untrust-https-egress-stopped
-      AlarmDescription: "HTTPS leaving the firewall's public interface has fallen below 10,000 packets per 5 minutes for 15 minutes. Normal is at least 45,000. The firewall can look healthy on every other check while its internet path is dead. Check whether the canary alarm is also firing, then ask the network team to look at the firewall's internet path."
+      AlarmDescription: "HTTPS leaving the firewall's public interface fell below 10,000 packets per 5 minutes for 15 minutes (normal is 45,000 or more). **Check whether the canary alarm is also firing, then ask NETM to look at the firewall's internet path.**"
       Namespace: ARL/FirewallEgress
       MetricName: UntrustHttpsPackets
       Statistic: Sum

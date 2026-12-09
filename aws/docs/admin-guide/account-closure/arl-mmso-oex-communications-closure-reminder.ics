@@ -1,0 +1,20 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//arl-aws//account-closure//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:arl-mmso-oex-communications-closure-20261207@arl-aws
+DTSTAMP:20261207T200000Z
+DTSTART;VALUE=DATE:20270308
+DTEND;VALUE=DATE:20270309
+SUMMARY:ARL-MMSO-OEX-Communications: 90-day hold ends - finish AWS account closure
+DESCRIPTION:Closure of commercial account 759210287087 (GovCloud 554608397257) was initiated 2026-12-07. The 90-day hold ends 2027-03-07.\n\n1. Confirm Kion shows the account as Inaccessible. Then delete the account in Kion and archive the project (MMSO-OEX Communications in the Archive OU, project ID 55. The original project 44 is already archived as MMSO-OEX Communications-Moved-12-07-2026).\n2. Delete StackSet instances for 759210287087 from ITS Shared Services (ARL-Default-Roles, ARL-Compliance-CloudTrail, ARL-Compliance-DeleteDefaultVPCs) in every deployed region. Use --retain-stacks. See aws/docs/admin-guide/account-closure/aws-account-closure.md.\n3. Remove 554608397257 from the Firewall Manager SecurityGroup-Audit exclude list once the account is gone from the organization.\n4. Close ticket IT-230475 once AWS sends final closure confirmation. Notify Rodney Korte.
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:ARL-MMSO-OEX-Communications account closure follow-up in 2 days
+TRIGGER:-P2D
+END:VALARM
+END:VEVENT
+END:VCALENDAR

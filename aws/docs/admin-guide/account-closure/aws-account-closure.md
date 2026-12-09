@@ -58,9 +58,10 @@ The account closure process should not be started until the month AFTER the proj
    - Practical notes from the J9-RAG closure:
      - The standard `AdministratorAccess` SSO role is denied by the SCP, so use `CT-GlobalAdmin` Kion short-term keys for the ITS account, or sign in to the console as `ARL-ITSCloudAdminRole`.
      - Commercial ITS (808000717462) had no CLI profile set up. Either add a stub profile for the Kion keys or use the console.
+     - Commercial ITS has no `CT-GlobalAdmin` role. Use the console as `cloudtamer-service-role` or `ARL-ITSCloudAdminRole`, in a separate browser window that is not signed in through IAM Identity Center. Otherwise the console keeps the `AdministratorAccess` session and the SCP denies the suspend (OEX closure, 2026-12-07).
      - If the terminal cannot open a browser, use `aws sso login --profile <name> --no-browser`.
      - Suspend in every region listed above. A missed region leaves that detector active.
-6a. Remove the GovCloud account from Firewall Manager policy scope. The `SecurityGroup-Audit` policy applies to every account in the organization and deploys an `FMManagedSGContentAuditConfigRule...` Config rule into each member account. Add the account to the policy's exclude list from the Firewall Manager admin account (890884507059). The rule cannot be deleted from inside the member account. After the exclusion, Firewall Manager removed the rule on its own (verified for 699132915126 in us-gov-west-1). If it lingers, it is idle without a Config recorder and does not need to block closure.
+6a. Remove the GovCloud account from Firewall Manager policy scope. The `SecurityGroup-Audit` policy applies to every account in the organization and deploys an `FMManagedSGContentAuditConfigRule...` Config rule into each member account. Add the account to the policy's exclude list from the Firewall Manager admin account (890884507059). The rule cannot be deleted from inside the member account. After the exclusion, Firewall Manager removed the rule on its own (verified for 699132915126 in us-gov-west-1). If it lingers, it is idle without a Config recorder and does not need to block closure. The OEX closure (2026-12-07) found no console path for the exclusion in GovCloud, so it used `aws fms put-policy`. That call fails when the list holds a closed (suspended) account, so drop closed accounts in the same edit. Details are in the checklist, step 3.8.
 7. Log into the commercial account AWS Console using the root user (primary account email) by performing a password reset on the account.
    - Delete any remaining CloudFormation stacks in all US regions, except for the cloudformation-service-role stack
    - Empty and delete all S3 buckets, if any
@@ -90,10 +91,37 @@ aws cloudformation delete-stack-instances --call-as DELEGATED_ADMIN --stack-set-
 - A profile name in `~/.aws/credentials` that matches an SSO profile in `~/.aws/config` takes precedence over SSO. Stale static keys there will break SSO logins. Remove short-term Kion key profiles from `credentials` when the closure is done.
 - In Git Bash, pass JSON to `delete-objects` as `file://` with a path from `cygpath -m`. Inline JSON hit "Argument list too long".
 
+## Standard reply to the requester
+
+Post this on the ticket when the closure is initiated. Fill in the placeholders. Keep it plain: no commands, no checklist IDs.
+
+- `<Requester name>`: the person on the ticket.
+- `<account name>` and `<GovCloud account ID>`: from Kion.
+- `<hold end month>`: the month the 90-day hold ends. Count 90 days from the day the account was closed, not from the ticket date.
+- `<billing month>`: the month in which resources were still running before they were deleted. AWS bills in arrears, so its final charge arrives at the start of the next month.
+- `<hold start date>`: the day the account was closed. Charges during the hold start here.
+
+```
+Hey <Requester name>, per your request, we have initiated the account closure process for <account name> (<GovCloud account ID>). Because this is a GovCloud account, AWS holds it in a suspended state for 90 days before it fully closes. We'll close out this ticket once AWS sends final confirmation of the account closure in <hold end month>.
+
+All resources have been deleted. AWS bills in arrears, so a final charge for <billing month> will arrive at the beginning of the following month, since resources were still running for part of that month.
+
+There may be minimal charges from <hold start date> onward while the account is in its 90-day hold; however, ITS typically covers these as part of operational overhead, so nothing will be needed from you during that period.
+
+If you need to use AWS in the future, please submit a new AWS Account Request.
+```
+
+The wording is John's. Two things differ between closures, so check them each time:
+
+- The hold end month is not always the same. J9-RAG closed 2026-11-28 and its hold ends 2027-02-26. OEX closed 2026-12-07 and its hold ends 2027-03-07.
+- If the resources were deleted in the same month the account was closed, the billing month and the hold start date fall in the same month. Say so in the reply, because the requester may otherwise expect no further charges after the final bill.
+
 ## Closure log
 
 | Project | GovCloud account | Commercial account | Initiated | Expected final | Status |
 |--- | --- | --- | --- | --- | ---|
 | ARL-CMS-J9-RAG (Kion project 54) | 699132915126 | 858977493204 | 2026-11-28 | 2027-02-26 | Closure initiated. In 90-day hold. Remaining: delete in Kion and archive the project, then delete the StackSet instances. |
+
+| ARL-MMSO-OEX-Communications (Kion project 55, originally 44) | 554608397257 | 759210287087 | 2026-12-07 | 2027-03-07 | Closure initiated. Commercial account shows SUSPENDED. In 90-day hold. Remaining: delete in Kion and archive the project, then delete the StackSet instances. |
 
 Kept in place during cleanup because they are managed centrally: the `cloudtamer-service-role` stacks, the StackSet-owned stacks (`ARL-Compliance-CloudTrail`, `ARL-Default-Roles`, `ARL-Compliance-DeleteDefaultVPCs`), and the `arl-compliance-BaselineCloudTrail` trail. Funding: no Kion spend plan was created. The funding source expired in July 2026, and ITS covers charges from 12/1 onward. A final November charge is still being resolved.

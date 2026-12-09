@@ -1,10 +1,10 @@
 # Firewall Monitoring
 
-Last updated: 2026-12-02
+Last updated: 2026-12-08
 
 Detects a hung or disconnected Palo Alto VM-Series firewall in the ARL-ITS account (890884507059, us-gov-west-1) and emails an alert through SES. Built after the 2026-11-26 incident, where FW2 was dead for about 28 hours and FW1 hung with no peer, and nothing alerted. See `aws/govcloud/docs/networking/troubleshooting-palo-alto-vm-series-ha.md`.
 
-**Recipients:** `jbt8@arl.psu.edu` and `jbt8@psu.edu`, sent from `aws@arl.psu.edu`.
+**Recipients:** `jbt8@arl.psu.edu` and `jbt8@psu.edu`, sent from `alerts@aws.arl.psu.edu` as HTML with a plain-text fallback (changed 2026-12-08). Each email has a colored state bar, the alarm name, the transition and time (Eastern), and one SUMMARY section. Text between `**double asterisks**` in an alarm description is shown in bold, so the CloudWatch console shows the asterisks literally. Recovery emails say "Back to normal." The emails carry no runbook paths or CLI commands, because recipients cannot see the repo.
 
 **Status:** Deployed 2026-11-27 as stack `arl-monitoring-firewall` (naming convention: `arl-monitoring-<topic>`). Probe reaches both firewalls, python3.12 runs in GovCloud, and SES delivered alert emails from the sandbox. Forced-alarm test sent to both recipients. A real firewall failure has not yet exercised the alarms.
 
@@ -173,7 +173,7 @@ flowchart LR
 
 ### Security and access
 
-- Each Lambda has its own IAM role (`its-firewall-monitor-*-role`). The names deliberately avoid the `ARL-` prefix so an SSO admin can manage them (see the SCP caveat under Known limits).
+- The notifier and remediator each have their own IAM role, named `ARL-SES-Sender-FirewallNotifier` and `ARL-SES-Sender-FirewallRemediator` so the SES SCP allows them to send. The probe and collector roles keep their `its-firewall-monitor-*-role` names. Deploying changes to the `ARL-*` roles needs a Kion GlobalAdmin STAK (see the SCP note under Known limits).
 - Remediator permissions: `ec2:StopInstances` and `ec2:StartInstances` on the two firewall instance ARNs only, `ec2:DescribeInstances` (read-only, no resource-level scoping exists), `ssm:GetParameter` on the one mode parameter, and `ses:SendEmail` restricted to the sender address.
 - Probe security group allows egress only to TCP 443 in the firewall management CIDR. There is no inbound rule.
 - `cloudwatch:PutMetricData` for the collector is restricted to the `ARL/FirewallMonitor` namespace.
@@ -221,10 +221,14 @@ Package the Lambda code and upload it to S3. This writes `aws/govcloud/monitorin
 aws cloudformation package --profile arl-its-govcloud --region us-gov-west-1 --template-file aws/govcloud/monitoring/firewall-monitoring.yaml --s3-bucket arl-cf-templates --s3-prefix firewall-monitoring --output-template-file aws/govcloud/monitoring/packaged.yaml
 ```
 
-Deploy. `CAPABILITY_NAMED_IAM` is needed because the stack creates named IAM roles:
+Deploy. `CAPABILITY_NAMED_IAM` is needed because the stack creates named IAM roles. The stack has `ARL-*` roles, so use a Kion GlobalAdmin STAK saved as the profile `arl-its-ctglobaladmin` (see `protected-iam-roles-and-deploys.md`). Confirm the identity first. The ARN should show `CT-GlobalAdmin` and account 890884507059:
 
 ```
-aws cloudformation deploy --profile arl-its-govcloud --region us-gov-west-1 --stack-name arl-monitoring-firewall --template-file aws/govcloud/monitoring/packaged.yaml --capabilities CAPABILITY_NAMED_IAM
+aws sts get-caller-identity --profile arl-its-ctglobaladmin
+```
+
+```
+aws cloudformation deploy --profile arl-its-ctglobaladmin --region us-gov-west-1 --stack-name arl-monitoring-firewall --template-file aws/govcloud/monitoring/packaged.yaml --capabilities CAPABILITY_NAMED_IAM --parameter-overrides AlertFromAddress=alerts@aws.arl.psu.edu
 ```
 
 To add a backup email that receives the raw alarm without SES or Lambda, add `--parameter-overrides BackupAlertEmail=<address>`. The recipient must confirm the SNS subscription email.
@@ -274,10 +278,11 @@ In PowerShell, drop the `MSYS_NO_PATHCONV=1 ` prefix. CloudWatch accepts only fi
 
 ## Known limits and caveats
 
-- **SES sandbox.** arl-its is in the SES sandbox, so every recipient must be a verified identity. The domain identity is `FAILED`. Verified identities are `aws@arl.psu.edu` (sender), `jbt8@arl.psu.edu`, and `jbt8@psu.edu`. See `aws/govcloud/docs/centralized-ses-email-sending.md`.
+- **SES sandbox.** arl-its is in the SES sandbox, so every recipient must be a verified identity. The sender uses the verified domain identity `aws.arl.psu.edu` (SPF, DKIM, and DMARC pass, per `aws/govcloud/ses/evidence/2026-11-29/`). Verified recipient identities are `jbt8@arl.psu.edu` and `jbt8@psu.edu`. See `aws/govcloud/docs/centralized-ses-email-sending.md`.
 - **Adding a recipient.** Verify the address in SES first, or SES rejects the whole message and nobody gets the alert. Run `aws sesv2 create-email-identity --profile arl-its-govcloud --region us-gov-west-1 --email-identity <address>`, have the owner click the link in the verification email (it expires in 24 hours), then redeploy with the full list: `--parameter-overrides AlertToAddresses=jbt8@arl.psu.edu,jbt8@psu.edu,<address>`.
 - **Redeploys keep old parameter values.** `aws cloudformation deploy` does not pick up changed template defaults for parameters already set on the stack. Pass `--parameter-overrides AlertToAddresses=...` explicitly whenever the recipient list changes.
-- **No SCP change needed now.** The SES SCP (`ARL-Deny-SES-Send-Except-Approved`) is attached only to ARL-ITS-Sandbox. If it is later attached to arl-its or the root, the notifier role will be blocked. Its name (`its-firewall-monitor-notifier-role`) is deliberately not `ARL-SES-Sender-*`, because `ProtectRoles` in `ARL-Guardrails-Global` stops an SSO admin from attaching policies to `ARL-*` roles. At that point, either deploy the role from a StackSet using an approved name or add an exemption.
+- **Role names match the SES SCP.** The notifier and remediator roles are `ARL-SES-Sender-FirewallNotifier` and `ARL-SES-Sender-FirewallRemediator` (renamed 2026-12-08, from `its-firewall-monitor-notifier-role` and `its-firewall-monitor-remediator-role`), so the SES SCP (`ARL-Deny-SES-Send-Except-Approved`) will not block them if it goes to Root. The cost: `ProtectRoles` in `ARL-Guardrails-Global` blocks an SSO admin from creating or changing `ARL-*` roles, so **any deploy of this stack that changes those roles needs a Kion GlobalAdmin STAK** (`CT-GlobalAdmin`). Deploys that only change Lambda code or alarm text worked with the SSO profile before the rename, but that was not retested after it. Use the STAK to be safe. See `protected-iam-roles-and-deploys.md`.
+- **Update the sender parameter on redeploy.** The stack stores `AlertFromAddress`. A template default change does nothing until you pass `--parameter-overrides AlertFromAddress=alerts@aws.arl.psu.edu`. The deployed value is now `alerts@aws.arl.psu.edu`.
 - **Planned restarts trip the alarms.** Restarting a firewall will fire the management and Panorama alarms for that firewall, then send OK emails.
 - **Idle overnight traffic.** If the Security VPC is truly idle, `its-security-tgw-traffic-dropped` can fire falsely. The healthy baseline observed was several GB per hour. Tune `MinimumTgwBytesIn` if needed.
 - **Lambda runtime.** The template defaults to `python3.12`, which works in GovCloud Lambda. The account's older functions use 3.8 and 3.9.

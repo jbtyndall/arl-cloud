@@ -140,6 +140,35 @@ class HandlerTests(unittest.TestCase):
         ec2.start_instances.assert_not_called()
         self.assertIn("[AUTO-RESTART FAILED]", ses.send_email.call_args.kwargs["Content"]["Simple"]["Subject"]["Data"])
 
+    def _sent_bodies(self, ses):
+        """Return the (text, html) bodies from the last SES call.
+
+        Args:
+            ses: The SES mock used in a run.
+
+        Returns:
+            A tuple of (text body, html body).
+        """
+        body = ses.send_email.call_args.kwargs["Content"]["Simple"]["Body"]
+        return body["Text"]["Data"], body["Html"]["Data"]
+
+    def test_email_has_text_and_html_with_no_commands_or_runbook(self):
+        """Recipients get both formats, and neither carries CLI commands or a runbook."""
+        for kwargs in ({}, {"fail_stop": True}, {"mode": "dry-run"}):
+            _, ses = self._run(self._event(), **kwargs)
+            text_body, html_body = self._sent_bodies(ses)
+            for body in (text_body, html_body):
+                for forbidden in ("aws ssm", "aws ec2", "RUNBOOK", "--profile"):
+                    self.assertNotIn(forbidden, body)
+            self.assertIn("SUMMARY", text_body)
+            self.assertIn("SUMMARY", html_body)
+
+    def test_failed_email_escapes_error_text(self):
+        """Error text containing markup cannot inject HTML."""
+        outcome = {"action": "restart", "reason": "r"}
+        _, _, html_body = remediator.build_email("a", STATUS_RULE, "i-1", outcome, error="<script>x</script>")
+        self.assertNotIn("<script>", html_body)
+
 
 if __name__ == "__main__":
     unittest.main()

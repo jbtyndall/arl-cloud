@@ -49,8 +49,8 @@ Parameters:
     Description: Alarm when BytesIn from the Security VPC attachment stays below this many bytes per 5 minutes for 15 minutes. Normal traffic is several GB per hour.
   AlertFromAddress:
     Type: String
-    Default: aws@arl.psu.edu
-    Description: SES identity used as the From address. Must be verified in SES.
+    Default: alerts@aws.arl.psu.edu
+    Description: From address. Must be at a domain verified in SES (aws.arl.psu.edu). The IAM send permission is locked to this exact address.
   AlertToAddresses:
     Type: String
     Default: jbt8@arl.psu.edu,jbt8@psu.edu
@@ -87,7 +87,7 @@ Resources:
   NotifierRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: its-firewall-monitor-notifier-role
+      RoleName: ARL-SES-Sender-FirewallNotifier
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -131,7 +131,6 @@ Resources:
         Variables:
           ALERT_FROM: !Ref AlertFromAddress
           ALERT_TO: !Ref AlertToAddresses
-          RUNBOOK_TEXT: "aws/govcloud/docs/networking/troubleshooting-palo-alto-vm-series-ha.md (sections: Manual Health Checks and Restart Commands, Recovery) and aws/govcloud/docs/firewall-monitoring.md in the arl-cloud repo."
 
   NotifierInvokePermission:
     Type: AWS::Lambda::Permission
@@ -160,7 +159,7 @@ Resources:
   RemediatorRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: its-firewall-monitor-remediator-role
+      RoleName: ARL-SES-Sender-FirewallRemediator
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -430,7 +429,7 @@ Resources:
     Type: AWS::CloudWatch::Alarm
     Properties:
       AlarmName: its-fw1-instance-status-failed
-      AlarmDescription: "FW1 (its-aws-usgw1-fw1) is failing the EC2 instance status check for 5 minutes. The guest OS is hung. If FW1 is the active firewall, traffic through the Security VPC is down. Restart FW1 from EC2 (stop, then start). If FW2 is healthy it should take over."
+      AlarmDescription: "FW1 has failed its EC2 status check for 5 minutes and is probably hung. If it is the active firewall, traffic through the Security VPC is down. **Restart FW1 from EC2 (stop, then start).**"
       Namespace: AWS/EC2
       MetricName: StatusCheckFailed_Instance
       Dimensions: [{ Name: InstanceId, Value: !Ref Firewall1InstanceId }]
@@ -448,7 +447,7 @@ Resources:
     Type: AWS::CloudWatch::Alarm
     Properties:
       AlarmName: its-fw2-instance-status-failed
-      AlarmDescription: "FW2 (its-aws-usgw1-fw2) is failing the EC2 instance status check for 5 minutes. The guest OS is hung. If FW2 is the standby, there is no failover protection until it is restarted. Restart FW2 from EC2 (stop, then start)."
+      AlarmDescription: "FW2 has failed its EC2 status check for 5 minutes and is probably hung. If it is the standby, there is no failover protection until it is restarted. If it is the active firewall, traffic through the Security VPC is down. **Restart FW2 from EC2 (stop, then start).**"
       Namespace: AWS/EC2
       MetricName: StatusCheckFailed_Instance
       Dimensions: [{ Name: InstanceId, Value: !Ref Firewall2InstanceId }]
@@ -466,7 +465,7 @@ Resources:
     Type: AWS::CloudWatch::Alarm
     Properties:
       AlarmName: its-fw1-management-unreachable
-      AlarmDescription: "FW1 management interface (TCP 443) has not answered a probe from the its-mgmt-vpc for 5 minutes, or the probe itself stopped reporting. EC2 status checks can still look healthy in this state. Check Panorama for Disconnected, then check the probe logs in /aws/lambda/its-firewall-monitor-probe to rule out a monitor failure. Restart FW1 from EC2 if confirmed."
+      AlarmDescription: "FW1's management port has not answered for 5 minutes, or the monitor stopped reporting. EC2 can still look healthy. **Check Panorama for Disconnected, then restart FW1 from EC2 if confirmed.**"
       Namespace: ARL/FirewallMonitor
       MetricName: ManagementReachable
       Dimensions: [{ Name: Firewall, Value: fw1 }]
@@ -484,7 +483,7 @@ Resources:
     Type: AWS::CloudWatch::Alarm
     Properties:
       AlarmName: its-fw2-management-unreachable
-      AlarmDescription: "FW2 management interface (TCP 443) has not answered a probe from the its-mgmt-vpc for 5 minutes, or the probe itself stopped reporting. This is how FW2 died unnoticed on 2026-11-26 (EC2 showed healthy). Check Panorama for Disconnected, then check the probe logs in /aws/lambda/its-firewall-monitor-probe to rule out a monitor failure. Restart FW2 from EC2 if confirmed."
+      AlarmDescription: "FW2's management port has not answered for 5 minutes, or the monitor stopped reporting. EC2 can still look healthy. **Check Panorama for Disconnected, then restart FW2 from EC2 if confirmed.**"
       Namespace: ARL/FirewallMonitor
       MetricName: ManagementReachable
       Dimensions: [{ Name: Firewall, Value: fw2 }]
@@ -502,7 +501,7 @@ Resources:
     Type: AWS::CloudWatch::Alarm
     Properties:
       AlarmName: its-fw1-panorama-contact-lost
-      AlarmDescription: "No traffic between FW1 and Panorama (10.254.254.50) for 30 minutes. A healthy firewall talks to Panorama about every 15 minutes. Expect this alarm during a planned restart. Otherwise check Panorama Managed Devices for Disconnected and test the management interface."
+      AlarmDescription: "FW1 has not talked to Panorama for 30 minutes. Expected during a planned restart. Otherwise **check Panorama for Disconnected.**"
       Namespace: ARL/FirewallMonitor
       MetricName: Fw1PanoramaFlowRecords
       Statistic: Sum
@@ -519,7 +518,7 @@ Resources:
     Type: AWS::CloudWatch::Alarm
     Properties:
       AlarmName: its-fw2-panorama-contact-lost
-      AlarmDescription: "No traffic between FW2 and Panorama (10.254.254.50) for 30 minutes. A healthy firewall talks to Panorama about every 15 minutes. Expect this alarm during a planned restart. Otherwise check Panorama Managed Devices for Disconnected and test the management interface."
+      AlarmDescription: "FW2 has not talked to Panorama for 30 minutes. Expected during a planned restart. Otherwise **check Panorama for Disconnected.**"
       Namespace: ARL/FirewallMonitor
       MetricName: Fw2PanoramaFlowRecords
       Statistic: Sum
@@ -536,7 +535,7 @@ Resources:
     Type: AWS::CloudWatch::Alarm
     Properties:
       AlarmName: its-security-tgw-traffic-dropped
-      AlarmDescription: "Traffic returning from the Security VPC firewall to the Transit Gateway has dropped to almost zero for 15 minutes (normally several GB per hour). The active firewall is likely hung or not forwarding, which means an ARL-wide outage. Check which firewall holds all four ENIs, then restart the active firewall from EC2 (stop, then start). May also fire overnight if traffic is truly idle."
+      AlarmDescription: "Traffic from the firewall to the Transit Gateway has been near zero for 15 minutes. The active firewall is probably hung, which means an ARL-wide outage. **Check which firewall holds all four ENIs, then restart it from EC2 (stop, then start).** This can also fire if traffic is truly idle overnight."
       Namespace: AWS/TransitGateway
       MetricName: BytesIn
       Dimensions:

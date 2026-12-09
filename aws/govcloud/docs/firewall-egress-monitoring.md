@@ -1,10 +1,25 @@
 # Firewall Egress Monitoring
 
-Last updated: 2026-12-07
+Last updated: 2026-12-08
 
 Detects an active firewall that is up and passing internal traffic but no longer forwarding HTTPS to the internet. Deploys to the ARL-ITS account (890884507059, us-gov-west-1) as stack `arl-monitoring-firewall-egress`. It sends email only, through the existing `its-firewall-alerts` topic. It never restarts or fails over anything.
 
-**Status:** Built and unit tested 2026-12-07. **Not deployed yet.** The canary has never run against the real network, so it is unproven that the its-mgmt-vpc can reach the internet through the firewall (see Known limits). No real failure has exercised either alarm.
+**Status:** Deployed and verified 2026-12-07 in stack `arl-monitoring-firewall-egress`. The canary reaches both targets from the its-mgmt-vpc, both metrics populate, both alarms are OK, and the forced-alarm emails arrived. **No real failure has exercised either alarm, and the missing-data case was not tested.**
+
+**Tested 2026-12-07:**
+
+- 36 unit tests and template validation passed.
+- The canary logged `Result=connected` for both targets and `AnyReachable=True` within 2 minutes of deploy, so the its-mgmt-vpc is allowed out through the firewall.
+- `EgressReachable` and `UntrustHttpsPackets` both populated (the flow log metric at hundreds of thousands of packets per 5 minutes). Both alarms were OK about 7 minutes after deploy.
+- `set-alarm-state` on `its-fw-internet-egress-failed` produced `[ALARM]` and `[OK]` emails to both recipients.
+
+**Not tested:**
+
+- Missing data (a stopped canary or flow log should alarm). The stack was not altered to simulate it.
+- A real egress failure. Neither alarm has seen one, so the 5 minute and 15 minute timings are from design, not observation.
+- The `its-fw-untrust-https-egress-stopped` email. Only the canary alarm was forced. Both alarms use the same topic and notifier.
+
+**Startup noise:** both alarms went to ALARM for a minute or two right after deploy, because missing data counts as breaching and the metrics had no data yet. Expect `[ALARM]` then `[OK]` emails from each alarm on any deploy that recreates them.
 
 Diagram: see the Diagram section below.
 
@@ -179,14 +194,14 @@ aws cloudformation deploy --profile arl-its-govcloud --region us-gov-west-1 --st
    ```
    An email with subject `[ALARM] its-fw-internet-egress-failed` should reach the recipients. CloudWatch resets the alarm on its next evaluation and sends an `[OK]` email.
 
-Not tested yet: the missing-data case (stop the schedule on purpose and confirm the alarm fires), and a real egress failure.
+Not tested: the missing-data case (stop the schedule on purpose and confirm the alarm fires), and a real egress failure. Step 1 passed on the first deploy.
 
 ## Known limits
 
-- **The path is assumed, not proven.** The its-mgmt-vpc default route goes to the Transit Gateway, as the cloudtamer VPC's does. Whether the firewall policy lets that VPC reach the internet has not been tested.
+- **One VPC path.** The canary shows that the its-mgmt-vpc can reach the internet through the firewall. It proved this on 2026-12-07 when both targets connected.
 - **Flow log lag.** Flow logs arrive a few minutes after the traffic. The flow log alarm is the slow signal.
 - **Quiet periods.** If real HTTPS traffic falls below 10,000 packets per 5 minutes for 15 minutes (a holiday, for example), the flow log alarm fires falsely. The canary is the check to trust in that case.
-- **The runbook text in the email.** The notifier appends the firewall runbook paths to every alarm email. For these alarms that text points at the restart procedure in `troubleshooting-palo-alto-vm-series-ha.md`, which is not the right first step. The alarm description says to fail over and gather evidence before restarting. The notifier's `RUNBOOK_TEXT` is shared and has not been changed.
+- **Email format.** The notifier used to append repo runbook paths to every alarm email. Recipients cannot see the repo, and for these alarms the path pointed at the restart procedure. Removed 2026-12-08 and verified on a forced alarm. Emails are now HTML (plain-text fallback) from `alerts@aws.arl.psu.edu`, with one SUMMARY section taken from the alarm description. Text between `**double asterisks**` shows in bold in the email, and the CloudWatch console shows the asterisks literally. The alarm descriptions say "ask NETM" for the network team. See `firewall-monitoring.md`.
 - **Recipients.** Same two addresses as the firewall stack, so nobody else is told. See Open decisions in `docs/monitoring-standards.md`.
 - **No severity levels,** as in the firewall stack.
 

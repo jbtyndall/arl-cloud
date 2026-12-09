@@ -373,5 +373,23 @@ Check that both firewalls pass EC2 status checks (see Step 1). Then confirm in P
 
 **Context:** CloudTrail shows ENI detaches, which indicate failovers, on 2026-11-15, 11-16, 11-18, 11-19, 11-20, and 11-26, along with manual reboots and stop/starts on 11-18, 11-19, and 11-23.
 
+## Incident: 2026-12-07 FW1 Stopped Forwarding Internet HTTPS, No Alarms
+
+**Impact:** Kion could not assume roles into AWS accounts because its calls to AWS APIs timed out. Internal traffic through the Transit Gateway kept working.
+
+**Timeline (ET):**
+
+- About 11:53: Kion timeouts begin.
+- About 12:10 to 13:50: gap in traffic from the untrust IP (10.251.253.71) to port 443, in the flow log `/aws/vpc/flowlogs-paloalto-troubleshooting`.
+- About 13:55: failover to FW2. Internet-bound HTTPS recovered.
+- No alarm fired. FW1 passed EC2 status checks, answered on its management port, kept talking to Panorama, and kept moving internal traffic, so none of the four signals in `firewall-monitoring.md` noticed.
+
+**Not determined:** why FW1 stopped forwarding. The root cause inside PAN-OS is still open. I do not know whether the network team rebooted FW1 or only failed over to FW2. If FW1 was rebooted, the session table, NAT state, and dataplane evidence from the failure are probably gone.
+
+**Open follow-up:**
+
+- Ask the network team whether FW1 was rebooted, and for its system log, session table, and NAT state from the failure window if they still exist.
+- Done 2026-12-08: added the `arl-monitoring-firewall-egress` stack (see `aws/govcloud/docs/firewall-egress-monitoring.md`). It alarms on a canary that cannot reach the internet and on a drop in untrust HTTPS packets. Both send email only. A real failure has not yet exercised either alarm.
+
 ## More Information
 https://docs.paloaltonetworks.com/vm-series/deployment/public-cloud/set-up-the-vm-series-firewall-on-aws

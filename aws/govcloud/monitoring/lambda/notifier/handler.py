@@ -1,17 +1,25 @@
-"""Notifier function: turns CloudWatch alarm notifications from SNS into plain-English emails sent through SES.
+"""Notifier function: turns CloudWatch alarm notifications from SNS into plain-English HTML emails sent through SES.
 
-The alarm description (set in the CloudFormation template) carries the explanation for each alarm, so this
-function stays generic. It sends on both ALARM and OK so operators know when a problem clears.
+The alarm description (set in the CloudFormation template) carries the summary for each alarm, so this
+function stays generic. Text between double asterisks in a description is shown in bold. The function sends
+on both ALARM and OK so operators know when a problem clears.
 """
 
+import html
 import json
 import os
-from datetime import datetime, timezone
+import re
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 import boto3
 
 STATE_WORDS = {"ALARM": "ALARM", "OK": "OK", "INSUFFICIENT_DATA": "NO DATA"}
+STATE_COLORS = {"ALARM": "#b42318", "OK": "#067647", "INSUFFICIENT_DATA": "#667085"}
+DEFAULT_COLOR = "#667085"
+OK_SUMMARY = "Back to normal."
+FOOTER = "Automated alert from ARL-ITS firewall monitoring. Replies are not monitored."
+BOLD_PATTERN = re.compile(r"\*\*(.+?)\*\*")
 
 
 def log(level, run_id, message):
@@ -44,49 +52,183 @@ def parse_alarm(sns_record):
     return message
 
 
-def build_email(alarm, runbook):
-    """Create the email subject and body for an alarm notification.
+def nth_sunday(year, month, occurrence):
+    """Find the date of the nth Sunday in a month.
+
+    Args:
+        year: Four-digit year.
+        month: Month number, 1 to 12.
+        occurrence: Which Sunday, where 1 is the first.
+
+    Returns:
+        The day of the month as an integer.
+    """
+    first_of_month = datetime(year, month, 1)
+    days_to_first_sunday = (6 - first_of_month.weekday()) % 7
+    return 1 + days_to_first_sunday + 7 * (occurrence - 1)
+
+
+def to_eastern(moment_utc):
+    """Convert an aware UTC time to US Eastern time.
+
+    The US daylight saving rule is written out here instead of using zoneinfo, because Lambda and Windows
+    do not reliably ship a time zone database. Daylight time runs from the second Sunday in March at 2 AM
+    local to the first Sunday in November at 2 AM local.
+
+    Args:
+        moment_utc: A timezone-aware datetime.
+
+    Returns:
+        A tuple of (local naive datetime, zone abbreviation, either EST or EDT).
+    """
+    utc = moment_utc.astimezone(timezone.utc).replace(tzinfo=None)
+    dst_start = datetime(utc.year, 3, nth_sunday(utc.year, 3, 2), 7)
+    dst_end = datetime(utc.year, 11, nth_sunday(utc.year, 11, 1), 6)
+    if dst_start <= utc < dst_end:
+        return utc - timedelta(hours=4), "EDT"
+    return utc - timedelta(hours=5), "EST"
+
+
+def format_time(state_change_time):
+    """Convert the CloudWatch state change time to Eastern time for display.
+
+    Args:
+        state_change_time: Timestamp text such as 2026-11-27T15:00:00.000+0000, or None.
+
+    Returns:
+        A text such as "Nov 27, 2026, 10:00 AM EST". The original text is returned if it cannot be parsed,
+        and "unknown" if it is missing.
+    """
+    if not state_change_time:
+        return "unknown"
+    try:
+        parsed = datetime.strptime(state_change_time, "%Y-%m-%dT%H:%M:%S.%f%z")
+    except ValueError:
+        return state_change_time
+    local, zone = to_eastern(parsed)
+    return f"{local.strftime('%b')} {local.day}, {local.year}, {local.strftime('%I:%M %p').lstrip('0')} {zone}"
+
+
+def summary_for(alarm):
+    """Choose the summary text for an alarm notification.
 
     Args:
         alarm: The alarm notification dictionary from parse_alarm.
-        runbook: Text telling the reader where the troubleshooting steps are.
 
     Returns:
-        A tuple of (subject, body).
+        A short fixed line for recoveries, otherwise the alarm description.
     """
-    state = STATE_WORDS.get(alarm["NewStateValue"], alarm["NewStateValue"])
+    if alarm["NewStateValue"] == "OK":
+        return OK_SUMMARY
+    return alarm.get("AlarmDescription") or "No description was set on this alarm."
+
+
+def split_summary(summary):
+    """Split summary text into plain blocks and action blocks.
+
+    Args:
+        summary: Summary text where actions are wrapped in double asterisks.
+
+    Returns:
+        A list of (text, is_action) tuples in order. Blank pieces are dropped.
+    """
+    pieces = []
+    position = 0
+    for match in BOLD_PATTERN.finditer(summary):
+        pieces.append((summary[position:match.start()], False))
+        pieces.append((match.group(1), True))
+        position = match.end()
+    pieces.append((summary[position:], False))
+    return [(text.strip(), is_action) for text, is_action in pieces if text.strip()]
+
+
+def render_summary_text(summary):
+    """Render the summary for the plain-text body, with each action on its own line.
+
+    Args:
+        summary: Summary text that may contain double-asterisk markers.
+
+    Returns:
+        Text with a blank line between blocks and no asterisks.
+    """
+    return "\n\n".join(text for text, _ in split_summary(summary))
+
+
+def render_summary_html(summary):
+    """Render the summary as HTML, with each action as its own bold line.
+
+    Args:
+        summary: Summary text that may contain double-asterisk markers.
+
+    Returns:
+        HTML-safe markup with one paragraph per block.
+    """
+    paragraphs = []
+    for text, is_action in split_summary(summary):
+        content = f"<strong>{html.escape(text)}</strong>" if is_action else html.escape(text)
+        paragraphs.append(f'<p style="margin:0 0 12px 0;">{content}</p>')
+    return "".join(paragraphs)
+
+
+def build_email(alarm):
+    """Create the email subject, plain-text body, and HTML body for an alarm notification.
+
+    Args:
+        alarm: The alarm notification dictionary from parse_alarm.
+
+    Returns:
+        A tuple of (subject, text_body, html_body).
+    """
+    new_state = alarm["NewStateValue"]
+    state = STATE_WORDS.get(new_state, new_state)
     name = alarm["AlarmName"].replace("\r", " ").replace("\n", " ")
     subject = f"[{state}] {name}"
-    description = alarm.get("AlarmDescription") or "No description was set on this alarm."
-    body = "\n".join([
-        f"Alarm:    {alarm['AlarmName']}",
-        f"State:    {alarm.get('OldStateValue', '?')} -> {alarm['NewStateValue']}",
-        f"Time:     {alarm.get('StateChangeTime', 'unknown')}",
-        f"Account:  {alarm.get('AWSAccountId', 'unknown')}  Region: {alarm.get('Region', 'unknown')}",
+    summary = summary_for(alarm)
+    transition = f"{alarm.get('OldStateValue', '?')} -> {new_state}"
+    when = format_time(alarm.get("StateChangeTime"))
+    where = f"Account {alarm.get('AWSAccountId', 'unknown')}, {alarm.get('Region', 'unknown')}"
+
+    text_body = "\n".join([
+        f"Alarm:    {name}",
+        f"State:    {transition}",
+        f"Time:     {when}",
+        f"Where:    {where}",
         "",
-        "WHAT THIS MEANS AND WHAT TO DO",
-        description,
+        "SUMMARY",
+        render_summary_text(summary),
         "",
-        "WHY CLOUDWATCH CHANGED THE STATE",
-        alarm.get("NewStateReason", "No reason given."),
-        "",
-        "RUNBOOK",
-        runbook,
-        "",
-        "This message was sent automatically by the arl-monitoring-firewall stack in the ARL-ITS account.",
+        FOOTER,
     ])
-    return subject, body
+
+    color = STATE_COLORS.get(new_state, DEFAULT_COLOR)
+    html_body = f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>{html.escape(subject)}</title></head>
+<body style="margin:0;padding:0;background-color:#f2f4f7;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f2f4f7;">
+<tr><td align="center" style="padding:24px 12px;">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background-color:#ffffff;border:1px solid #d0d5dd;font-family:Segoe UI,Arial,sans-serif;color:#101828;">
+<tr><td style="background-color:{color};color:#ffffff;padding:14px 24px;font-size:14px;font-weight:bold;letter-spacing:1px;">{html.escape(state)}</td></tr>
+<tr><td style="padding:24px 24px 8px 24px;font-size:20px;font-weight:bold;">{html.escape(name)}</td></tr>
+<tr><td style="padding:0 24px 20px 24px;font-size:13px;color:#475467;">{html.escape(transition)} &nbsp;|&nbsp; {html.escape(when)}<br>{html.escape(where)}</td></tr>
+<tr><td style="padding:0 24px 4px 24px;font-size:12px;font-weight:bold;letter-spacing:1px;color:#475467;">SUMMARY</td></tr>
+<tr><td style="padding:0 24px 24px 24px;font-size:15px;line-height:22px;">{render_summary_html(summary)}</td></tr>
+<tr><td style="padding:14px 24px;border-top:1px solid #eaecf0;font-size:12px;color:#667085;">{html.escape(FOOTER)}</td></tr>
+</table>
+</td></tr></table>
+</body></html>"""
+    return subject, text_body, html_body
 
 
-def send_email(ses_client, sender, recipients, subject, body):
-    """Send a plain-text email through SES.
+def send_email(ses_client, sender, recipients, subject, text_body, html_body):
+    """Send a multipart (plain text and HTML) email through SES.
 
     Args:
         ses_client: A boto3 SESv2 client.
-        sender: Verified From address.
+        sender: From address, including an optional display name.
         recipients: List of To addresses.
         subject: Email subject.
-        body: Plain-text body.
+        text_body: Plain-text body, shown by clients that do not render HTML.
+        html_body: HTML body.
 
     Returns:
         The SES message ID.
@@ -94,7 +236,8 @@ def send_email(ses_client, sender, recipients, subject, body):
     response = ses_client.send_email(
         FromEmailAddress=sender,
         Destination={"ToAddresses": recipients},
-        Content={"Simple": {"Subject": {"Data": subject}, "Body": {"Text": {"Data": body}}}},
+        Content={"Simple": {"Subject": {"Data": subject},
+                            "Body": {"Text": {"Data": text_body}, "Html": {"Data": html_body}}}},
     )
     return response["MessageId"]
 
@@ -117,8 +260,8 @@ def handler(event, context):
     for record in event["Records"]:
         try:
             alarm = parse_alarm(record)
-            subject, body = build_email(alarm, os.environ["RUNBOOK_TEXT"])
-            message_id = send_email(ses_client, sender, recipients, subject, body)
+            subject, text_body, html_body = build_email(alarm)
+            message_id = send_email(ses_client, sender, recipients, subject, text_body, html_body)
             log("INFO", run_id, f"Sent an alert email through SES. Alarm={alarm['AlarmName']} "
                                 f"State={alarm['NewStateValue']} From={sender} To={','.join(recipients)} "
                                 f"MessageId={message_id}")

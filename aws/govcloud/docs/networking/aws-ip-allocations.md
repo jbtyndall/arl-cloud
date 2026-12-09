@@ -43,9 +43,9 @@
 | **msa-advmdatainfra-vpc** | **10.251.75.0/24** | | | **Project VPC - MSA-AdvDataInfra**
 | | | msa-advmdatainfra-subnet-a | 10.251.75.0/25 | Project subnet in AZ A
 | | | msa-advmdatainfra-subnet-b | 10.251.75.128/25 | Project subnet in AZ B
-| **mmso-oex-communications-vpc** | **10.251.76.0/24** | | | **Project VPC - MMSO-OEX-Communications**
-| | | mmso-oex-communications-subnet-a | 10.251.76.0/25 | Project subnet in AZ A
-| | | mmso-oex-communications-subnet-b | 10.251.76.128/25 | Project subnet in AZ B
+| ~~mmso-oex-communications-vpc~~ | ~~10.251.76.0/24~~ | | | **Released 2026-12-07.** Project VPC - MMSO-OEX-Communications was deleted as part of account closure. Do not reuse before 2027-03-07, when the 90-day account hold ends, in case the account is reopened.
+| | | ~~mmso-oex-communications-subnet-a~~ | ~~10.251.76.0/25~~ | Released
+| | | ~~mmso-oex-communications-subnet-b~~ | ~~10.251.76.128/25~~ | Released
 | **a2so-x-mmso-llmdesignoptimization-vpc** | **10.251.77.0/24** | | | **Project VPC - A2SO-x-MMSO-LLMDesignOptimization**
 | | | a2so-x-mmso-llmdesignoptimization-subnet-a | 10.251.77.0/25 | Project subnet in AZ A
 | | | a2so-x-mmso-llmdesignoptimization-subnet-b | 10.251.77.128/25 | Project subnet in AZ B

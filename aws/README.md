@@ -9,7 +9,7 @@ Documentation, exports, and tools for ARL's AWS GovCloud organization and its co
 | `docs/admin-guide/` | Operator guides for the SysAdmin team: the account closure runbook and Shared Email Sending (with its draw.io diagram) |
 | `docs/user-guide/` | Guides for people who use our AWS services. Currently Shared Email Sending |
 | `commercial/docs/` | Commercial payer account, IAM Identity Center, CFO billing and Marketplace access. Start with `commercial-payer-account-and-idc.md` |
-| `govcloud/docs/` | GovCloud design docs and findings. Start with `centralized-ses-email-sending.md`. Networking and Palo Alto firewall docs are in `networking/` |
+| `govcloud/docs/` | GovCloud design docs and findings. Start with `centralized-ses-email-sending.md`. Networking and Palo Alto firewall docs are in `networking/`. Before deploying anything that creates an `ARL-*` role, read `protected-iam-roles-and-deploys.md` |
 | `govcloud/scps/` | Exports of the org's Service Control Policies: policy JSON, metadata, and attachment targets |
 | `govcloud/ses/` | SES identity policy and SCP files for the centralized SES design. `evidence/2026-11-23/` is the evidence package for ticket IT-217679 (DNS request for `aws.arl.psu.edu`) |
 | `govcloud/monitoring/` | Firewall monitoring CloudFormation stack, Lambda code, and tests. See `govcloud/docs/firewall-monitoring.md` |
