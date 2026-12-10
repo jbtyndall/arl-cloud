@@ -14,6 +14,7 @@ import html
 import json
 import os
 import re
+import time
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
@@ -28,6 +29,8 @@ ACTIVE_FIREWALL_MINIMUM_ENIS = 3
 PEER_STATES_THAT_BLOCK_RESTART = {"pending", "stopping", "stopped", "shutting-down"}
 STOP_WAIT_DELAY_SECONDS = 5
 STOP_WAIT_MAX_ATTEMPTS = 150
+START_WAIT_DELAY_SECONDS = 5
+START_WAIT_MAX_ATTEMPTS = 24
 
 
 def log(level, run_id, message):
@@ -123,6 +126,7 @@ def restart_instance(ec2_client, run_id, instance_id):
     Raises:
         botocore.exceptions.WaiterError: If the instance does not stop within the wait limit. It is left
             stopping or stopped and must be started by hand.
+        RuntimeError: If the instance does not reach running after the start.
     """
     ec2_client.stop_instances(InstanceIds=[instance_id])
     log("INFO", run_id, f"Stopped an EC2 instance. InstanceId={instance_id} Changes=State: running -> stopping")
@@ -132,6 +136,38 @@ def restart_instance(ec2_client, run_id, instance_id):
     )
     ec2_client.start_instances(InstanceIds=[instance_id])
     log("INFO", run_id, f"Started an EC2 instance. InstanceId={instance_id} Changes=State: stopped -> pending")
+    wait_until_running(ec2_client, run_id, instance_id)
+
+
+def wait_until_running(ec2_client, run_id, instance_id):
+    """Poll until an instance that was just started reaches the running state.
+
+    A start call succeeds even when EC2 cannot finish it. On 2026-12-10 the start returned pending and the
+    instance fell back to stopped because the role could not create the KMS grant for its encrypted volume.
+    The EC2 running waiter does not treat stopped as a failure, so this polls directly.
+
+    Args:
+        ec2_client: A boto3 EC2 client.
+        run_id: Identifier for log lines.
+        instance_id: The instance that was started.
+
+    Raises:
+        RuntimeError: If the instance leaves pending for anything other than running, or does not reach
+            running within the wait limit.
+    """
+    state = "pending"
+    reason = ""
+    for _ in range(START_WAIT_MAX_ATTEMPTS):
+        instance = ec2_client.describe_instances(InstanceIds=[instance_id])["Reservations"][0]["Instances"][0]
+        state = instance["State"]["Name"]
+        reason = instance.get("StateReason", {}).get("Message", "")
+        if state == "running":
+            log("INFO", run_id, f"EC2 instance is running. InstanceId={instance_id} Changes=State: pending -> running")
+            return
+        if state != "pending":
+            break
+        time.sleep(START_WAIT_DELAY_SECONDS)
+    raise RuntimeError(f"The instance did not reach running after the start. State is {state}. {reason}".strip())
 
 
 def build_email(alarm_name, rule, instance_id, outcome, error=None):

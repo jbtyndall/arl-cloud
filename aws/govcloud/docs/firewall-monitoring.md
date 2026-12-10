@@ -1,6 +1,6 @@
 # Firewall Monitoring
 
-Last updated: 2026-12-08
+Last updated: 2026-12-10
 
 Detects a hung or disconnected Palo Alto VM-Series firewall in the ARL-ITS account (890884507059, us-gov-west-1) and emails an alert through SES. Built after the 2026-11-26 incident, where FW2 was dead for about 28 hours and FW1 hung with no peer, and nothing alerted. See `aws/govcloud/docs/networking/troubleshooting-palo-alto-vm-series-ha.md`.
 
@@ -59,9 +59,20 @@ Limits:
 - It can hide that HA failover is unproven. A restarted active firewall may come back before the standby ever takes over.
 - A restart takes the firewall's traffic down for several minutes if it is the active one. That is still better than a 15 hour outage.
 - The stop waits up to about 12 minutes. If it times out, the instance is left stopping or stopped and the failure email says how to start it.
-- Not exercised against real EC2 yet. Unit tests use mocks.
+- First real run was 2026-12-10 and it failed. See "Incident: 2026-12-10" below. The fix is deployed but has not been exercised by a real alarm.
 
-Rollout: the mode is `enabled` as of 2026-12-02. It was set by hand in SSM (parameter version 2), and the template default is now `enabled` to match. The template change has not been deployed yet. Until it is, the template and the live parameter agree on the value but CloudFormation still has `dry-run` on record, so the first deploy will show the parameter as changed and set it to `enabled`. A forced alarm in `enabled` mode will really restart the firewall if the guards pass.
+Rollout: the mode is `enabled` as of 2026-12-02. The template default is `enabled`. The 2026-12-10 deploy brought CloudFormation in line with it (parameter version 3, still `enabled`). A forced alarm in `enabled` mode will really restart the firewall if the guards pass.
+
+### Incident: 2026-12-10 restart left FW1 stopped
+
+At 04:10 ET `its-fw1-management-unreachable` fired on the standby FW1 and the remediator stopped it. At 04:14 it called `StartInstances`, which succeeded, but EC2 then returned the instance to `stopped` with `Client.InvalidKMSKey`. The cause was `AccessDenied` on `kms:CreateGrant` for the firewall EBS key, because the remediator role did not have it. The remediator logged the start as successful and emailed "restarted" without checking the result. FW1 stayed down until it was started by hand at about 06:50 ET. FW2 carried all traffic alone in the meantime.
+
+Fixed 2026-12-10:
+
+- The remediator role has `kms:DescribeKey` and `kms:CreateGrant` on the firewall key (`FirewallKmsKeyArn` parameter). `CreateGrant` requires `kms:GrantIsForAWSResource`, so only AWS services can use it.
+- After the start, the remediator polls up to 2 minutes for `running`. If the instance returns to `stopped` or never reaches `running`, it sends the AUTO-RESTART FAILED email (which includes the EC2 state reason) and raises.
+
+Why FW1's management plane hung at 04:10 is not determined. A firewall hang is still the underlying problem.
 
 ## Reviewing what the remediator did
 
@@ -174,7 +185,7 @@ flowchart LR
 ### Security and access
 
 - The notifier and remediator each have their own IAM role, named `ARL-SES-Sender-FirewallNotifier` and `ARL-SES-Sender-FirewallRemediator` so the SES SCP allows them to send. The probe and collector roles keep their `its-firewall-monitor-*-role` names. Deploying changes to the `ARL-*` roles needs a Kion GlobalAdmin STAK (see the SCP note under Known limits).
-- Remediator permissions: `ec2:StopInstances` and `ec2:StartInstances` on the two firewall instance ARNs only, `ec2:DescribeInstances` (read-only, no resource-level scoping exists), `ssm:GetParameter` on the one mode parameter, and `ses:SendEmail` restricted to the sender address.
+- Remediator permissions: `ec2:StopInstances` and `ec2:StartInstances` on the two firewall instance ARNs only, `ec2:DescribeInstances` (read-only, no resource-level scoping exists), `kms:DescribeKey` and `kms:CreateGrant` on the firewall EBS key only (needed so EC2 can attach the encrypted volumes on start; `CreateGrant` is limited to AWS services), `ssm:GetParameter` on the one mode parameter, and `ses:SendEmail` restricted to the sender address.
 - Probe security group allows egress only to TCP 443 in the firewall management CIDR. There is no inbound rule.
 - `cloudwatch:PutMetricData` for the collector is restricted to the `ARL/FirewallMonitor` namespace.
 - No secrets are stored. Everything uses IAM roles.

@@ -140,6 +140,38 @@ class HandlerTests(unittest.TestCase):
         ec2.start_instances.assert_not_called()
         self.assertIn("[AUTO-RESTART FAILED]", ses.send_email.call_args.kwargs["Content"]["Simple"]["Subject"]["Data"])
 
+    def test_start_that_falls_back_to_stopped_emails_failure_and_raises(self):
+        """A start that EC2 reverts to stopped (the 2026-12-10 KMS grant failure) is reported as a failure."""
+        ec2, ssm, ses = mock.Mock(), mock.Mock(), mock.Mock()
+        running = {"Reservations": [{"Instances": [{"State": {"Name": "running"}, "LaunchTime": OLD,
+                                                    "NetworkInterfaces": [{}, {}]}]}]}
+        reverted = {"Reservations": [{"Instances": [{"State": {"Name": "stopped"}, "LaunchTime": OLD,
+                                                     "NetworkInterfaces": [{}, {}],
+                                                     "StateReason": {"Message": "Client.InvalidKMSKey: Invalid KMS key provided"}}]}]}
+        ec2.describe_instances.side_effect = [running, running, reverted]
+        ssm.get_parameter.return_value = {"Parameter": {"Value": "enabled"}}
+        ses.send_email.return_value = {"MessageId": "m1"}
+        clients = {"ec2": ec2, "ssm": ssm, "sesv2": ses}
+        env = {"RULES": json.dumps({"its-fw1-instance-status-failed": STATUS_RULE}), "ALERT_FROM": "a@x",
+               "ALERT_TO": "b@x", "MODE_PARAMETER": "/p"}
+        with mock.patch.dict(os.environ, env), mock.patch.object(remediator.boto3, "client", side_effect=lambda n: clients[n]):
+            with self.assertRaises(RuntimeError):
+                remediator.handler(self._event(), None)
+        ec2.start_instances.assert_called_once_with(InstanceIds=["i-1"])
+        subject = ses.send_email.call_args.kwargs["Content"]["Simple"]["Subject"]["Data"]
+        self.assertIn("[AUTO-RESTART FAILED]", subject)
+        self.assertIn("InvalidKMSKey", ses.send_email.call_args.kwargs["Content"]["Simple"]["Body"]["Text"]["Data"])
+
+    def test_start_waits_through_pending(self):
+        """An instance that is pending and then running is a success."""
+        ec2 = mock.Mock()
+        pending = {"Reservations": [{"Instances": [{"State": {"Name": "pending"}}]}]}
+        running = {"Reservations": [{"Instances": [{"State": {"Name": "running"}}]}]}
+        ec2.describe_instances.side_effect = [pending, pending, running]
+        with mock.patch.object(remediator.time, "sleep") as sleep:
+            remediator.wait_until_running(ec2, "RUN123", "i-1")
+        self.assertEqual(sleep.call_count, 2)
+
     def _sent_bodies(self, ses):
         """Return the (text, html) bodies from the last SES call.
 

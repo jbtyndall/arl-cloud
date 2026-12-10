@@ -391,5 +391,22 @@ Check that both firewalls pass EC2 status checks (see Step 1). Then confirm in P
 - Ask the network team whether FW1 was rebooted, and for its system log, session table, and NAT state from the failure window if they still exist.
 - Done 2026-12-08: added the `arl-monitoring-firewall-egress` stack (see `aws/govcloud/docs/firewall-egress-monitoring.md`). It alarms on a canary that cannot reach the internet and on a drop in untrust HTTPS packets. Both send email only. A real failure has not yet exercised either alarm.
 
+## Incident: 2026-12-10 FW1 Management Plane Hang, Auto-Restart Left It Stopped
+
+**Impact:** FW1 (standby) was down from about 04:15 to about 06:50 ET. FW2 stayed active and carried traffic with no peer. No outage reported.
+
+**Timeline (ET):**
+
+- 04:10: `its-fw1-management-unreachable` fired. FW1 had 2 ENIs, so the remediator stopped it.
+- 04:14: the remediator started FW1. EC2 reverted it to `stopped` with `Client.InvalidKMSKey` because the remediator role lacked `kms:CreateGrant` on the firewall EBS key.
+- 04:45: `its-fw1-panorama-contact-lost` fired (FW1 was off).
+- About 06:50: FW1 started by hand with SSO credentials. EC2 status checks passed and TCP 443 answered.
+
+**Not determined:** why FW1's management plane stopped answering at 04:10. Panorama state and FW1's PAN-OS system log from before 04:10 were not reviewed.
+
+**Fixed:** the remediator role now has the KMS grant permission, and the remediator checks that the instance reaches `running` before reporting success. See `firewall-monitoring.md`.
+
+**Note:** starting any firewall with credentials that lack `kms:CreateGrant` on key `a9fc3a32-4bb9-4ea1-8a2a-9425ae37cb7c` fails the same way.
+
 ## More Information
 https://docs.paloaltonetworks.com/vm-series/deployment/public-cloud/set-up-the-vm-series-firewall-on-aws

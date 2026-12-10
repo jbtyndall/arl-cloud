@@ -27,6 +27,10 @@ Parameters:
   Firewall2InstanceId:
     Type: String
     Default: i-0d0b4003b39f93438
+  FirewallKmsKeyArn:
+    Type: String
+    Default: arn:aws-us-gov:kms:us-gov-west-1:890884507059:key/a9fc3a32-4bb9-4ea1-8a2a-9425ae37cb7c
+    Description: KMS key that encrypts the firewall EBS volumes. The remediator needs kms:CreateGrant on it so EC2 can attach the volumes when it starts a firewall.
   Firewall1MgmtIp:
     Type: String
     Default: 10.251.253.4
@@ -182,6 +186,15 @@ Resources:
                 Resource:
                   - !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${Firewall1InstanceId}
                   - !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${Firewall2InstanceId}
+              - Effect: Allow
+                Action: kms:DescribeKey
+                Resource: !Ref FirewallKmsKeyArn
+              - Effect: Allow
+                Action: kms:CreateGrant
+                Resource: !Ref FirewallKmsKeyArn
+                Condition:
+                  Bool:
+                    kms:GrantIsForAWSResource: "true"
               - Effect: Allow
                 Action: ssm:GetParameter
                 Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${AutoRestartModeParameter}
