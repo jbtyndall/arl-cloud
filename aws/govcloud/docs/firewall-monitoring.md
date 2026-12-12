@@ -86,9 +86,42 @@ Why FW2's management plane hung is not determined. This is the second management
 
 Hangs were happening about every 3 days, not a few a month. From the remediator log, 2026-11-27 to 2026-12-11 (UTC), there were 5 incidents: FW2 on 11-27, 11-30 (management and instance-status 4 minutes apart), 12-02, and 12-11, and FW1 on 12-10. FW2 accounts for 4 of 5. The 11-27 to 12-02 events were dry runs. The log only covers the period since the remediator was deployed.
 
+A sixth incident followed on 2026-12-12: `its-fw1-management-unreachable` at 12:36 UTC, evaluated as a standby restart. It was the first real restart after the stale-read fix. FW1 went `stopped` to `running` in 5 seconds and the normal AUTO-RESTART email was sent.
+
+Traffic correlation (2026-12-12, EC2 `NetworkIn` in 5 minute sums): in the hour before each of the first five hangs, the hung firewall was quiet (34 to 188 MB per 5 minutes, percentile 34 to 47 of its own history). That does not clear or implicate load, because the hung firewall was the standby where the restart reason was read (12-10, 12-11, 12-12), and a standby carries little traffic anyway. The 12-12 NetworkIn query returned no FW1 datapoints for the hour before the hang, so load was not checked for that one.
+
+Evidence that the guest stopped, not AWS (2026-12-12, FW1, alarm 12:36 UTC). The VPC flow log for FW1's management ENI shows FW1 sending about 4,000 packets per minute until 12:30, then 180 at 12:31 and zero from 12:32 to 12:40. Over the same minutes packets kept arriving at the ENI (85 to 100 per minute). Traffic to Panorama, DNS, syslog, and the HA peer all stopped together. Flow resumed at 12:41, right after the remediator started the instance. The first silent minute is 12:31, which matches the alarm needing 5 failed minutes. `StatusCheckFailed_System` (AWS host health) was 0 in the 20 minutes around all six hangs. `StatusCheckFailed_Instance` was 1 for only two of the six (11-30 and 12-11), so EC2 status checks missed the other four. Flow logs do not record ARP, so a kernel that still answers ARP while the management plane is dead would look like this. That is an inference. Limits: the flow log covers the management ENI only, and the flow log group keeps 30 days, so at the time this was written the evidence would have expired around 2027-01-11. The flow log group was raised to 365 days in the template on 2026-12-12 (see Logs kept for the evidence). Until the stack is redeployed, the live group still keeps 30 days.
+
 The `ITS-Firewall-Hangs` CloudWatch dashboard (in this stack) graphs the number of remediator evaluations per day for each firewall. It is fed by two metric filters on the remediator log group (`Fw1AutoRestartAlarms` and `Fw2AutoRestartAlarms` in the `ARL/FirewallMonitor` namespace). CloudWatch keeps metrics for 15 months. The filters only count log lines written after 2026-12-11, so the events above are not on the graph.
 
 A count is one remediator evaluation of an ALARM, including skips and dry runs, so one hang can count twice when two alarms fire. A DynamoDB table was considered and rejected: the remediator already logs every event, the volume is a few rows per week, and a table would add a write path that could interfere with a restart.
+
+## Is it AWS or PAN-OS? (evidence file)
+
+NETM will not open a Palo Alto case until it is shown that the cause is not AWS. This section collects the evidence. The goal is a package for NETM around 2027-01-12.
+
+### Earlier AWS Support case 175439550106597
+
+Opened 2025-08-05 from this account as "Networking/firewall Issues" and auto-resolved after 10 days without a reply. It describes the same symptom: the firewall stops sending traffic every few days to a week until a node is rebooted. The case says NETM already had a Palo Alto case that ended with Palo saying it looked like an AWS issue. So this problem is at least 16 months old, and the Palo/AWS back-and-forth has already happened once. Read it with `aws support describe-cases --display-id 175439550106597 --include-communications` and `aws support describe-communications --case-id case-808000717462-muen-2025-b6108be3abdfe632` (profile `arl-its-govcloud`, region `us-gov-west-1`).
+
+What AWS Support said:
+
+- Instance and hardware health were fine. The only `StatusCheckFailed_Instance` in the window was on 2025-07-24 at 16:23 UTC. This agrees with the 2026 data below, where `StatusCheckFailed_System` was never set.
+- Both firewalls are m4.xlarge, a previous-generation type rated for 750 Mbps to 1 Gbps. `NetworkIn` for FW1 peaked at 3.57 GB in one minute on 2025-07-30 at 12:59 UTC, and AWS said the ENIs were being packet-shaped many times a day (36 windows listed for one ENI on one day).
+- AWS said it could not name the root cause because it cannot see inside third-party software. It recommended a larger instance type and watching the ENA network metrics.
+
+Where that does not hold up:
+
+- AWS wrote that 3.57 GB is "approximately 28.61 Gbps". That divides by one second, but the metric period was 60 seconds. The average over that minute is about 476 Mbps, below the instance's rated bandwidth. Do not quote the 28 Gbps figure. A short burst inside the minute could still be shaped, so this does not rule shaping out. It only removes the headline number.
+- Packet shaping drops packets. It does not by itself explain a firewall that stops sending anything for many minutes with its management plane dead (see the flow log result below).
+- Nobody has tested a larger instance type, so AWS's theory is unproven in both directions.
+
+Open question for AWS (needs a support case, because only AWS can see it): the ENA allowance counters (`bw_in_allowance_exceeded`, `bw_out_allowance_exceeded`, `pps_allowance_exceeded`, `conntrack_allowance_exceeded`) on all four FW1 and FW2 ENIs in the hours before each hang in the incident table. If the counters are quiet at hang time, the shaping theory is dead. If they are not, that is a finding too.
+
+### Logs kept for the evidence
+
+- The management subnet flow log group `/its/firewall-monitoring/mgmt-subnet-flowlogs` keeps 365 days (`FlowLogRetentionDays`). It was 30 days and holds about 378 MB per month, so a year costs a few cents a month in CloudWatch. This is the log that shows a hung firewall going silent, and the 2026-12-12 hang would have rolled off on about 2027-01-11 at the old setting. A separate S3 archive (Firehose, bucket, lifecycle) was considered and rejected: it adds a pipeline and a bucket for the sysadmins to own, and a year in CloudWatch covers the need.
+- Detailed (1 minute) EC2 monitoring is enabled on both firewalls as of 2026-12-12. FW2 had it disabled, so FW1 had 1-minute CPU, network, and status-check metrics and FW2 had 5-minute ones. It is set on the instances directly and is not part of the stack, because the template only takes the instance IDs. If an instance is ever replaced, enable it again with `aws ec2 monitor-instances`. It costs a small per-instance charge for the extra metrics.
 
 ## Reviewing what the remediator did
 
@@ -196,7 +229,7 @@ flowchart LR
 - **Notifier and remediator are separate functions.** The notifier can only send email. Only the remediator can stop and start instances, and only the two firewall instances. A bug or timeout in the restart logic (up to about 12 minutes) cannot block alerts. The notifier does not read the mode switch, so alarm emails continue when auto-restart is `disabled`.
 - **Alarm text lives on the alarm.** Each alarm description carries "what it means and what to do". The notifier only formats it, so operators can read the same guidance in the CloudWatch console.
 - **The remediator holds no state.** A stop and start resets the instance `LaunchTime`, which is the loop guard. No database is needed.
-- **Logging.** All Lambdas write the standard ARL log format. Every stop and start is logged at INFO with the instance ID and state change. The probe and collector log groups keep 30 days. The notifier and remediator log groups keep 365 days (see Restart history).
+- **Logging.** All Lambdas write the standard ARL log format. Every stop and start is logged at INFO with the instance ID and state change. The probe and collector log groups keep 30 days. The notifier and remediator log groups keep 365 days (see Restart history). The management subnet flow log group is set to 365 days in the template.
 
 ### Security and access
 

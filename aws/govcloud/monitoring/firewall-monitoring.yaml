@@ -69,6 +69,10 @@ Parameters:
   LogRetentionDays:
     Type: Number
     Default: 30
+  FlowLogRetentionDays:
+    Type: Number
+    Default: 365
+    Description: Retention for the firewall management subnet flow log. It is the evidence that a hung firewall stopped sending packets, and it is only about 12 MB per day, so it is kept for a year.
   HistoryLogRetentionDays:
     Type: Number
     Default: 365
@@ -388,7 +392,7 @@ Resources:
     Type: AWS::Logs::LogGroup
     Properties:
       LogGroupName: /its/firewall-monitoring/mgmt-subnet-flowlogs
-      RetentionInDays: !Ref LogRetentionDays
+      RetentionInDays: !Ref FlowLogRetentionDays
 
   FlowLogRole:
     Type: AWS::IAM::Role
