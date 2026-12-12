@@ -112,6 +112,33 @@ A count is one remediator evaluation of an ALARM, including skips and dry runs, 
 
 NETM will not open a Palo Alto case until it is shown that the cause is not AWS. This section collects the evidence. The goal is a package for NETM around 2027-01-12.
 
+### Every management port failure, 2026-11-27 to 2026-12-12
+
+Counted on 2026-12-12 from the probe's 1-minute `ManagementReachable` data and the probe log (TCP 443 to the management IP, from the its-mgmt-vpc). There were 12 failure episodes in 15 days, 6 per firewall. Only 5 lasted the 5 minutes needed to reach an alarm. The other 7 lasted 1 to 3 minutes and never alerted. Times are EST. The probe data starts 2026-11-27 12:02 EST, so the 11-27 FW2 instance-status alarm that morning is not in this table.
+
+| Start | Firewall | Minutes | Failed probes by type | Reached alarm |
+|---|---|---|---|---|
+| 11-28 08:58 | FW1 | 2 | refused 2 | no |
+| 11-30 12:30 | FW2 | 37 | timeout 36, refused 1 | yes (dry-run, no automatic restart) |
+| 12-02 14:06 | FW1 | 1 | refused 1 | no |
+| 12-02 15:55 | FW2 | 146 | timeout 145, refused 1 | yes (dry-run, no automatic restart) |
+| 12-04 19:22 | FW1 | 1 | timeout 1 | no |
+| 12-06 22:50 | FW2 | 1 | refused 1 | no |
+| 12-08 13:25 | FW2 | 2 | timeout 1, refused 1 | no |
+| 12-08 13:26 | FW1 | 3 | timeout 1, refused 2 | no |
+| 12-09 15:12 | FW2 | 2 | timeout 1, refused 1 | no |
+| 12-10 04:05 | FW1 | 182 | timeout 181, refused 1 | yes (restart left it stopped, KMS bug) |
+| 12-11 18:41 | FW2 | 12 | timeout 11, refused 1 | yes (auto-restart worked) |
+| 12-12 07:31 | FW1 | 12 | timeout 11, refused 1 | yes (auto-restart worked) |
+
+What the table shows:
+
+- **Two kinds of failure.** All five long episodes are almost entirely timeouts: nothing answered on the management IP. The short ones are mostly "connection refused", which means the firewall's network stack was up and sent a reset, but nothing was listening on port 443. A refusal can only come from the host or something in its path, so those minutes are not AWS dropping packets. A timeout alone does not say where the problem is.
+- **A shared event on 12-08.** FW2 and FW1 both failed within one minute of each other (13:25 and 13:26 EST), with timeouts first and then refusals on both. The management-subnet flow log shows FW2 outbound packets dropping from about 4,800 to about 500 per minute at 13:24 to 13:28, then spiking to about 12,700 at 13:30. Two independent hangs at the same minute are unlikely. Something that touches both firewalls is a candidate, such as a Panorama push or commit, or a content or software install. That is a hypothesis. It needs the Panorama system log for 12-08 13:20 to 13:35 EST, and the same check for the other short episodes.
+- **Outage length.** Unattended (dry-run) outages lasted 37 and 146 minutes. The failed restart on 12-10 lasted 182. The two working auto-restarts (12-11 and 12-12) lasted 12 minutes each as seen by the probe. Those episodes end at the time of the restart in the remediator log, but I matched them by time and did not check anything else that could have cleared them.
+- **Hour of day.** The 12 starts are spread from 04:05 to 22:50, with 8 between 12:00 and 19:00. That is too few to read anything into.
+- **Limits.** The probe measures the management plane only. It does not show whether data-plane traffic was affected, and the restarted firewalls were all the passive unit. It also does not show what ended the two dry-run outages, because who recovered FW2 on 11-30 and 12-02 was not checked.
+
 ### Earlier AWS Support case 175439550106597
 
 Opened 2025-08-05 from this account as "Networking/firewall Issues" and auto-resolved after 10 days without a reply. It describes the same symptom: the firewall stops sending traffic every few days to a week until a node is rebooted. The case says NETM already had a Palo Alto case that ended with Palo saying it looked like an AWS issue. So this problem is at least 16 months old, and the Palo/AWS back-and-forth has already happened once. Read it with `aws support describe-cases --display-id 175439550106597 --include-communications` and `aws support describe-communications --case-id case-808000717462-muen-2025-b6108be3abdfe632` (profile `arl-its-govcloud`, region `us-gov-west-1`).
