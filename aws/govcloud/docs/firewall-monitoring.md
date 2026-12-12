@@ -92,7 +92,19 @@ Traffic correlation (2026-12-12, EC2 `NetworkIn` in 5 minute sums): in the hour 
 
 Evidence that the guest stopped, not AWS (2026-12-12, FW1, alarm 12:36 UTC). The VPC flow log for FW1's management ENI shows FW1 sending about 4,000 packets per minute until 12:30, then 180 at 12:31 and zero from 12:32 to 12:40. Over the same minutes packets kept arriving at the ENI (85 to 100 per minute). Traffic to Panorama, DNS, syslog, and the HA peer all stopped together. Flow resumed at 12:41, right after the remediator started the instance. The first silent minute is 12:31, which matches the alarm needing 5 failed minutes. `StatusCheckFailed_System` (AWS host health) was 0 in the 20 minutes around all six hangs. `StatusCheckFailed_Instance` was 1 for only two of the six (11-30 and 12-11), so EC2 status checks missed the other four. Flow logs do not record ARP, so a kernel that still answers ARP while the management plane is dead would look like this. That is an inference. Limits: the flow log covers the management ENI only, and the flow log group keeps 30 days, so at the time this was written the evidence would have expired around 2027-01-11. The flow log group was raised to 365 days in the template on 2026-12-12 (see Logs kept for the evidence). Until the stack is redeployed, the live group still keeps 30 days.
 
-The `ITS-Firewall-Hangs` CloudWatch dashboard (in this stack) graphs the number of remediator evaluations per day for each firewall. It is fed by two metric filters on the remediator log group (`Fw1AutoRestartAlarms` and `Fw2AutoRestartAlarms` in the `ARL/FirewallMonitor` namespace). CloudWatch keeps metrics for 15 months. The filters only count log lines written after 2026-12-11, so the events above are not on the graph.
+The `ITS-Firewall` CloudWatch dashboard (in this stack, renamed from `ITS-Firewall-Hangs` on 2026-12-12) has seven widgets, with a default range of 4 weeks:
+
+- **Alarm status:** the state of all nine firewall alarms.
+- **Active firewall now:** a number per firewall, 1 for active and 0 for passive.
+- **Active or passive over time:** a change is a failover. This is the only record of failovers, and it starts 2026-12-12.
+- **Management port answering:** one-minute reachability per firewall. A hang is a gap or a drop to 0, and the width is how long it lasted.
+- **Flow records to Panorama:** per 5 minutes. A healthy firewall shows a roughly 15 minute rhythm.
+- **Network in:** bytes per 5 minutes per firewall.
+- **Hang alarms handled by the auto-restart function:** a daily bar per firewall, fed by two metric filters on the remediator log group (`Fw1AutoRestartAlarms` and `Fw2AutoRestartAlarms` in the `ARL/FirewallMonitor` namespace). The filters only count log lines written after 2026-12-11, so the events above are not on the graph.
+
+CloudWatch keeps metrics for 15 months. The collector publishes `Fw1Active` and `Fw2Active` every minute from the instance's ENI count (three or more is active). If the lookup fails for one firewall, that firewall has no data point for the minute and the graph shows a gap.
+
+Graph axes use a fixed `-0500` offset (EST). The widget titles do not say so. CloudWatch dashboards only accept a fixed offset, not a named zone, so from March to November the graphs are one hour behind Eastern time. The console also has a UTC and Local timezone setting at the top right. Local follows daylight saving, but it is not saved with the dashboard.
 
 A count is one remediator evaluation of an ALARM, including skips and dry runs, so one hang can count twice when two alarms fire. A DynamoDB table was considered and rejected: the remediator already logs every event, the volume is a few rows per week, and a table would add a write path that could interfere with a restart.
 
@@ -126,11 +138,11 @@ Not collected, and not collectable from AWS. Checked 2026-12-12: FW1 publishes o
 
 - The management subnet flow log group `/its/firewall-monitoring/mgmt-subnet-flowlogs` keeps 365 days (`FlowLogRetentionDays`). It was 30 days and holds about 378 MB per month, so a year costs a few cents a month in CloudWatch. This is the log that shows a hung firewall going silent, and the 2026-12-12 hang would have rolled off on about 2027-01-11 at the old setting. The problem is 16 months old, so the same logs also go to an S3 archive (below).
 
-### Log archive (in the template, not yet deployed as of 2026-12-12)
+### Log archive (deployed 2026-12-12)
 
-CloudWatch Logs subscription filters send the flow log group and the remediator log group to a Firehose stream (`its-firewall-monitor-archive`). Firehose decompresses the records, writes them gzipped to the bucket `arl-its-firewall-logs-<account ID>` under `logs/<log group>/year=/month=/day=/`, and puts anything it cannot process under `errors/`. The bucket is encrypted (SSE-S3), blocks public access, requires TLS, and has no expiry, versioning, or Object Lock. It is operational logging, not audit evidence. Roles: `ARL-ITS-firewall-firehose-role` and `ARL-ITS-firewall-logs-to-firehose-role`. Because the roles start with `ARL-`, the deploy needs a CT-GlobalAdmin STAK.
+CloudWatch Logs subscription filters send the flow log group and the remediator log group to a Firehose stream (`arl-its-firewall-monitor-archive`). Firehose decompresses the records, writes them gzipped to the bucket `arl-its-firewall-logs-<account ID>` under `logs/<log group>/year=/month=/day=/`, and puts anything it cannot process under `errors/`. The bucket is encrypted (SSE-S3), blocks public access, requires TLS, and has no expiry, versioning, or Object Lock. It is operational logging, not audit evidence. Roles: `ARL-ITS-firewall-firehose-role` and `ARL-ITS-firewall-logs-to-firehose-role`. Because the roles start with `ARL-`, the deploy needs a CT-GlobalAdmin STAK.
 
-Subscription filters only catch new lines. The 30 days already in the flow log group need a one-time `aws logs create-export-task` into the same bucket under the `export/` prefix (the bucket policy allows only that prefix for CloudWatch exports).
+Subscription filters only catch new lines. The 30 days already in the flow log group were copied with a one-time `aws logs create-export-task` into the same bucket under `export/flowlogs` on 2026-12-12 (task `f91f1c82-144d-4473-86a7-a52cc319abaf`). The bucket policy allows only the `export/` prefix for CloudWatch exports. The remediator log group was not exported, because its history is in the incident table above.
 
 Not tested until the first deploy: that Firehose accepts the decompression and partitioning settings, and the compressed size per month (my estimate is under 100 MB).
 

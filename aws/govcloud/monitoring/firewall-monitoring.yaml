@@ -343,6 +343,9 @@ Resources:
                 Action: lambda:InvokeFunction
                 Resource: !GetAtt ProbeFunction.Arn
               - Effect: Allow
+                Action: ec2:DescribeInstances
+                Resource: "*"
+              - Effect: Allow
                 Action: cloudwatch:PutMetricData
                 Resource: "*"
                 Condition:
@@ -372,6 +375,7 @@ Resources:
           PROBE_FUNCTION_NAME: !Ref ProbeFunction
           PROBE_PORT: "443"
           TARGETS: !Sub fw1=${Firewall1MgmtIp},fw2=${Firewall2MgmtIp}
+          FIREWALL_INSTANCES: !Sub '{"fw1": "${Firewall1InstanceId}", "fw2": "${Firewall2InstanceId}"}'
 
   CollectorSchedule:
     Type: AWS::Events::Rule
@@ -524,7 +528,7 @@ Resources:
   ArchiveStream:
     Type: AWS::KinesisFirehose::DeliveryStream
     Properties:
-      DeliveryStreamName: its-firewall-monitor-archive
+      DeliveryStreamName: arl-its-firewall-monitor-archive
       DeliveryStreamType: DirectPut
       ExtendedS3DestinationConfiguration:
         BucketARN: !GetAtt ArchiveBucket.Arn
@@ -542,7 +546,7 @@ Resources:
                 - { ParameterName: CompressionFormat, ParameterValue: GZIP }
             - Type: MetadataExtraction
               Parameters:
-                - { ParameterName: MetadataExtractionQuery, ParameterValue: "{source: .logGroup | sub(\"^/\"; \"\") | gsub(\"/\"; \"-\")}" }
+                - { ParameterName: MetadataExtractionQuery, ParameterValue: "{source: (if .logGroup == \"\" then \"control-messages\" else (.logGroup | sub(\"^/\"; \"\") | gsub(\"/\"; \"-\")) end)}" }
                 - { ParameterName: JsonParsingEngine, ParameterValue: JQ-1.6 }
             - Type: AppendDelimiterToRecord
               Parameters:
@@ -606,21 +610,116 @@ Resources:
           MetricName: Fw2AutoRestartAlarms
           MetricValue: "1"
 
-  HangHistoryDashboard:
+  FirewallDashboard:
     Type: AWS::CloudWatch::Dashboard
     Properties:
-      DashboardName: ITS-Firewall-Hangs
+      DashboardName: ITS-Firewall
       DashboardBody: !Sub |
         {
+          "start": "-P28D",
           "widgets": [
             {
-              "type": "metric", "x": 0, "y": 0, "width": 24, "height": 8,
+              "type": "alarm", "x": 0, "y": 0, "width": 24, "height": 4,
               "properties": {
-                "title": "Firewall hang alarms per day (remediator evaluations)",
+                "title": "Alarm status",
+                "alarms": [
+                  "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:its-fw1-instance-status-failed",
+                  "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:its-fw2-instance-status-failed",
+                  "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:its-fw1-management-unreachable",
+                  "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:its-fw2-management-unreachable",
+                  "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:its-fw1-panorama-contact-lost",
+                  "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:its-fw2-panorama-contact-lost",
+                  "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:its-security-tgw-traffic-dropped",
+                  "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:its-fw-internet-egress-failed",
+                  "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:its-fw-untrust-https-egress-stopped"
+                ]
+              }
+            },
+            {
+              "type": "metric", "x": 0, "y": 4, "width": 6, "height": 4,
+              "properties": {
+                "title": "Active firewall now (1 = active, 0 = passive)",
+                "region": "${AWS::Region}",
+                "view": "singleValue",
+                "stat": "Maximum",
+                "period": 60,
+                "metrics": [
+                  ["ARL/FirewallMonitor", "Fw1Active", {"label": "FW1"}],
+                  ["ARL/FirewallMonitor", "Fw2Active", {"label": "FW2"}]
+                ]
+              }
+            },
+            {
+              "type": "metric", "x": 6, "y": 4, "width": 18, "height": 4,
+              "properties": {
+                "title": "Active or passive over time (a change is a failover)",
+                "region": "${AWS::Region}",
+                "view": "timeSeries",
+                "stat": "Maximum",
+                "period": 60,
+                "timezone": "-0500",
+                "yAxis": { "left": { "min": 0, "max": 1 } },
+                "metrics": [
+                  ["ARL/FirewallMonitor", "Fw1Active", {"label": "FW1"}],
+                  ["ARL/FirewallMonitor", "Fw2Active", {"label": "FW2"}]
+                ]
+              }
+            },
+            {
+              "type": "metric", "x": 0, "y": 8, "width": 24, "height": 6,
+              "properties": {
+                "title": "Management port answering (1 = yes, 0 = no, gap = no data)",
+                "region": "${AWS::Region}",
+                "view": "timeSeries",
+                "stat": "Minimum",
+                "period": 60,
+                "timezone": "-0500",
+                "yAxis": { "left": { "min": 0, "max": 1 } },
+                "metrics": [
+                  ["ARL/FirewallMonitor", "ManagementReachable", "Firewall", "fw1", {"label": "FW1"}],
+                  ["ARL/FirewallMonitor", "ManagementReachable", "Firewall", "fw2", {"label": "FW2"}]
+                ]
+              }
+            },
+            {
+              "type": "metric", "x": 0, "y": 14, "width": 12, "height": 6,
+              "properties": {
+                "title": "Flow records to Panorama per 5 minutes (about 15 minute rhythm when healthy)",
+                "region": "${AWS::Region}",
+                "view": "timeSeries",
+                "stat": "Sum",
+                "period": 300,
+                "timezone": "-0500",
+                "metrics": [
+                  ["ARL/FirewallMonitor", "Fw1PanoramaFlowRecords", {"label": "FW1"}],
+                  ["ARL/FirewallMonitor", "Fw2PanoramaFlowRecords", {"label": "FW2"}]
+                ]
+              }
+            },
+            {
+              "type": "metric", "x": 12, "y": 14, "width": 12, "height": 6,
+              "properties": {
+                "title": "Network in per 5 minutes, bytes",
+                "region": "${AWS::Region}",
+                "view": "timeSeries",
+                "stat": "Sum",
+                "period": 300,
+                "timezone": "-0500",
+                "metrics": [
+                  ["AWS/EC2", "NetworkIn", "InstanceId", "${Firewall1InstanceId}", {"label": "FW1"}],
+                  ["AWS/EC2", "NetworkIn", "InstanceId", "${Firewall2InstanceId}", {"label": "FW2"}]
+                ]
+              }
+            },
+            {
+              "type": "metric", "x": 0, "y": 20, "width": 24, "height": 6,
+              "properties": {
+                "title": "Hang alarms handled by the auto-restart function, per day",
                 "region": "${AWS::Region}",
                 "view": "bar",
                 "stat": "Sum",
                 "period": 86400,
+                "timezone": "-0500",
                 "metrics": [
                   ["ARL/FirewallMonitor", "Fw1AutoRestartAlarms", {"label": "FW1"}],
                   ["ARL/FirewallMonitor", "Fw2AutoRestartAlarms", {"label": "FW2"}]

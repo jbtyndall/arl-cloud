@@ -15,6 +15,7 @@ import boto3
 
 METRIC_NAMESPACE = "ARL/FirewallMonitor"
 METRIC_NAME = "ManagementReachable"
+ACTIVE_FIREWALL_MINIMUM_ENIS = 3
 
 
 def log(level, run_id, message):
@@ -71,6 +72,38 @@ def build_metric_data(results):
     ]
 
 
+def build_active_metric_data(ec2_client, run_id, firewall_instances):
+    """Build one Active metric per firewall from the number of ENIs it has.
+
+    An active VM-Series firewall in this HA pair holds the data-plane ENIs, so three or more ENIs means 1 and
+    fewer means 0. A firewall whose lookup fails gets no data point, so the graph shows a gap and not a wrong
+    value. Nothing here raises, because a failed lookup must not stop the reachability metrics.
+
+    Args:
+        ec2_client: A boto3 EC2 client.
+        run_id: Identifier for log lines.
+        firewall_instances: Dictionary mapping a firewall key such as fw1 to its instance ID.
+
+    Returns:
+        A list of MetricData dictionaries named Fw1Active, Fw2Active, and so on.
+    """
+    data = []
+    for firewall, instance_id in firewall_instances.items():
+        try:
+            instance = ec2_client.describe_instances(InstanceIds=[instance_id])["Reservations"][0]["Instances"][0]
+            eni_count = len(instance.get("NetworkInterfaces", []))
+        except Exception as error:
+            log("WARN", run_id, f"Could not read a firewall's network interfaces. InstanceId={instance_id} "
+                                f"Error={type(error).__name__}: {error}")
+            continue
+        data.append({
+            "MetricName": f"{firewall.capitalize()}Active",
+            "Value": 1.0 if eni_count >= ACTIVE_FIREWALL_MINIMUM_ENIS else 0.0,
+            "Unit": "Count",
+        })
+    return data
+
+
 def handler(event, context):
     """Lambda entry point. Invoke the probe and publish its results.
 
@@ -98,9 +131,10 @@ def handler(event, context):
         log("ERROR", run_id, f"The probe function failed. Detail={payload}")
         raise RuntimeError(f"Probe function failed: {payload}")
 
-    boto3.client("cloudwatch").put_metric_data(
-        Namespace=METRIC_NAMESPACE, MetricData=build_metric_data(payload["results"])
-    )
+    firewall_instances = json.loads(os.environ.get("FIREWALL_INSTANCES", "{}"))
+    metric_data = build_metric_data(payload["results"]) + build_active_metric_data(
+        boto3.client("ec2"), run_id, firewall_instances)
+    boto3.client("cloudwatch").put_metric_data(Namespace=METRIC_NAMESPACE, MetricData=metric_data)
     summary = {result["name"]: result["reachable"] for result in payload["results"]}
     log("INFO", run_id, f"Published firewall management reachability metrics. Namespace={METRIC_NAMESPACE} "
                         f"Metric={METRIC_NAME} Values={summary}")
