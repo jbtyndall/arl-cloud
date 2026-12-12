@@ -1,6 +1,6 @@
 # Firewall Monitoring
 
-Last updated: 2026-12-10
+Last updated: 2026-12-11
 
 Detects a hung or disconnected Palo Alto VM-Series firewall in the ARL-ITS account (890884507059, us-gov-west-1) and emails an alert through SES. Built after the 2026-11-26 incident, where FW2 was dead for about 28 hours and FW1 hung with no peer, and nothing alerted. See `aws/govcloud/docs/networking/troubleshooting-palo-alto-vm-series-ha.md`.
 
@@ -81,6 +81,14 @@ At 23:46 UTC `its-fw2-management-unreachable` fired on the standby FW2 and the r
 Fixed 2026-12-11: a `stopped` read with reason code `Client.UserInitiatedShutdown` keeps polling. A real revert (for example `Client.InvalidKMSKey`) still fails at once, and a stale read that never clears fails after the 2 minute limit. Two unit tests cover it. Deployed 2026-12-11 as `CT-GlobalAdmin` (STAK generated through the Kion API, `POST /v3/temporary-credentials/cloud-access-role`). Verified: the live Lambda code contains the fix and the mode is still `enabled` (parameter version 3). Not tested against a real restart.
 
 Why FW2's management plane hung is not determined. This is the second management hang in two days (FW1 on 2026-12-10, FW2 on 2026-12-11).
+
+## Restart history
+
+Hangs were happening about every 3 days, not a few a month. From the remediator log, 2026-11-27 to 2026-12-11 (UTC), there were 5 incidents: FW2 on 11-27, 11-30 (management and instance-status 4 minutes apart), 12-02, and 12-11, and FW1 on 12-10. FW2 accounts for 4 of 5. The 11-27 to 12-02 events were dry runs. The log only covers the period since the remediator was deployed.
+
+The `ITS-Firewall-Hangs` CloudWatch dashboard (in this stack) graphs the number of remediator evaluations per day for each firewall. It is fed by two metric filters on the remediator log group (`Fw1AutoRestartAlarms` and `Fw2AutoRestartAlarms` in the `ARL/FirewallMonitor` namespace). CloudWatch keeps metrics for 15 months. The filters only count log lines written after 2026-12-11, so the events above are not on the graph.
+
+A count is one remediator evaluation of an ALARM, including skips and dry runs, so one hang can count twice when two alarms fire. A DynamoDB table was considered and rejected: the remediator already logs every event, the volume is a few rows per week, and a table would add a write path that could interfere with a restart.
 
 ## Reviewing what the remediator did
 
@@ -188,7 +196,7 @@ flowchart LR
 - **Notifier and remediator are separate functions.** The notifier can only send email. Only the remediator can stop and start instances, and only the two firewall instances. A bug or timeout in the restart logic (up to about 12 minutes) cannot block alerts. The notifier does not read the mode switch, so alarm emails continue when auto-restart is `disabled`.
 - **Alarm text lives on the alarm.** Each alarm description carries "what it means and what to do". The notifier only formats it, so operators can read the same guidance in the CloudWatch console.
 - **The remediator holds no state.** A stop and start resets the instance `LaunchTime`, which is the loop guard. No database is needed.
-- **Logging.** All Lambdas write the standard ARL log format. Every stop and start is logged at INFO with the instance ID and state change. Log groups keep 30 days.
+- **Logging.** All Lambdas write the standard ARL log format. Every stop and start is logged at INFO with the instance ID and state change. The probe and collector log groups keep 30 days. The notifier and remediator log groups keep 365 days (see Restart history).
 
 ### Security and access
 
@@ -306,4 +314,4 @@ In PowerShell, drop the `MSYS_NO_PATHCONV=1 ` prefix. CloudWatch accepts only fi
 - **Idle overnight traffic.** If the Security VPC is truly idle, `its-security-tgw-traffic-dropped` can fire falsely. The healthy baseline observed was several GB per hour. Tune `MinimumTgwBytesIn` if needed.
 - **Lambda runtime.** The template defaults to `python3.12`, which works in GovCloud Lambda. The account's older functions use 3.8 and 3.9.
 - **Unit tests use mocks.** Tests do not touch AWS. Install boto3 locally to run them (`pip install boto3`).
-- **Retention.** The stack's log groups keep 30 days (`LogRetentionDays`). The older `/aws/vpc/flowlogs-paloalto-troubleshooting` group is not managed here. It was set to 90 days on 2026-11-27.
+- **Retention.** The probe and collector log groups keep 30 days (`LogRetentionDays`). The notifier and remediator log groups keep 365 days (`HistoryLogRetentionDays`), a deliberate choice recorded here per the monitoring standard. They are tiny (about 15 KB and 25 KB after weeks of use) and hold the restart history. The older `/aws/vpc/flowlogs-paloalto-troubleshooting` group is not managed here. It was set to 90 days on 2026-11-27.

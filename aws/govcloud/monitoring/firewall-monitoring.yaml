@@ -69,6 +69,10 @@ Parameters:
   LogRetentionDays:
     Type: Number
     Default: 30
+  HistoryLogRetentionDays:
+    Type: Number
+    Default: 365
+    Description: Retention for the notifier and remediator logs. They are tiny and hold the restart history, so they are kept longer than the per-minute probe and collector logs.
 
 Conditions:
   HasBackupEmail: !Not [!Equals [!Ref BackupAlertEmail, ""]]
@@ -117,7 +121,7 @@ Resources:
     Type: AWS::Logs::LogGroup
     Properties:
       LogGroupName: /aws/lambda/its-firewall-monitor-notifier
-      RetentionInDays: !Ref LogRetentionDays
+      RetentionInDays: !Ref HistoryLogRetentionDays
 
   NotifierFunction:
     Type: AWS::Lambda::Function
@@ -209,7 +213,7 @@ Resources:
     Type: AWS::Logs::LogGroup
     Properties:
       LogGroupName: /aws/lambda/its-firewall-monitor-remediator
-      RetentionInDays: !Ref LogRetentionDays
+      RetentionInDays: !Ref HistoryLogRetentionDays
 
   RemediatorFunction:
     Type: AWS::Lambda::Function
@@ -436,6 +440,51 @@ Resources:
         - MetricNamespace: ARL/FirewallMonitor
           MetricName: Fw2PanoramaFlowRecords
           MetricValue: "1"
+
+  # ------------------------------------------------------------------ Restart history
+  Fw1AutoRestartAlarmFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref RemediatorLogGroup
+      FilterPattern: !Sub '"Evaluated a firewall alarm" "InstanceId=${Firewall1InstanceId}"'
+      MetricTransformations:
+        - MetricNamespace: ARL/FirewallMonitor
+          MetricName: Fw1AutoRestartAlarms
+          MetricValue: "1"
+
+  Fw2AutoRestartAlarmFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref RemediatorLogGroup
+      FilterPattern: !Sub '"Evaluated a firewall alarm" "InstanceId=${Firewall2InstanceId}"'
+      MetricTransformations:
+        - MetricNamespace: ARL/FirewallMonitor
+          MetricName: Fw2AutoRestartAlarms
+          MetricValue: "1"
+
+  HangHistoryDashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: ITS-Firewall-Hangs
+      DashboardBody: !Sub |
+        {
+          "widgets": [
+            {
+              "type": "metric", "x": 0, "y": 0, "width": 24, "height": 8,
+              "properties": {
+                "title": "Firewall hang alarms per day (remediator evaluations)",
+                "region": "${AWS::Region}",
+                "view": "bar",
+                "stat": "Sum",
+                "period": 86400,
+                "metrics": [
+                  ["ARL/FirewallMonitor", "Fw1AutoRestartAlarms", {"label": "FW1"}],
+                  ["ARL/FirewallMonitor", "Fw2AutoRestartAlarms", {"label": "FW2"}]
+                ]
+              }
+            }
+          ]
+        }
 
   # ------------------------------------------------------------------ Alarms
   Fw1InstanceStatusAlarm:
