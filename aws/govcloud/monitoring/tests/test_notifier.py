@@ -108,6 +108,65 @@ class NotifierTests(unittest.TestCase):
         self.assertEqual(body["Text"]["Data"], "plain")
         self.assertEqual(body["Html"]["Data"], "<p>rich</p>")
 
+    @staticmethod
+    def _ec2_with_enis(eni_count):
+        """Build an EC2 mock whose describe_instances reports a number of ENIs.
+
+        Args:
+            eni_count: How many network interfaces the instance has.
+
+        Returns:
+            A mock EC2 client.
+        """
+        ec2 = mock.Mock()
+        ec2.describe_instances.return_value = {"Reservations": [{"Instances": [{"NetworkInterfaces": [{}] * eni_count}]}]}
+        return ec2
+
+    def test_firewall_role_active_with_data_enis(self):
+        """Three or more ENIs means the firewall is active, and the alarm name picks the instance."""
+        ec2 = self._ec2_with_enis(4)
+        role = notifier.firewall_role(ec2, "RUN123", "its-fw2-management-unreachable", {"fw1": "i-1", "fw2": "i-2"})
+        self.assertEqual(role, notifier.ROLE_ACTIVE)
+        ec2.describe_instances.assert_called_once_with(InstanceIds=["i-2"])
+
+    def test_firewall_role_passive_with_management_and_ha_enis_only(self):
+        """Two ENIs means the firewall is passive."""
+        role = notifier.firewall_role(self._ec2_with_enis(2), "RUN123", "its-fw1-panorama-contact-lost", {"fw1": "i-1"})
+        self.assertEqual(role, notifier.ROLE_PASSIVE)
+
+    def test_firewall_role_is_none_for_alarms_that_are_not_about_one_firewall(self):
+        """The TGW alarm gets no role line, and EC2 is not called."""
+        ec2 = self._ec2_with_enis(4)
+        self.assertIsNone(notifier.firewall_role(ec2, "RUN123", "its-security-tgw-traffic-dropped", {"fw1": "i-1"}))
+        ec2.describe_instances.assert_not_called()
+
+    def test_firewall_role_unknown_when_lookup_fails_or_instance_is_not_configured(self):
+        """A lookup error or a missing instance gives Unknown instead of blocking the email."""
+        ec2 = mock.Mock()
+        ec2.describe_instances.side_effect = RuntimeError("denied")
+        self.assertEqual(notifier.firewall_role(ec2, "RUN123", "its-fw1-x", {"fw1": "i-1"}), notifier.ROLE_UNKNOWN)
+        self.assertEqual(notifier.firewall_role(ec2, "RUN123", "its-fw3-x", {"fw1": "i-1"}), notifier.ROLE_UNKNOWN)
+
+    def test_build_email_shows_role_only_when_given(self):
+        """The Role line appears in both bodies when a role is given and is absent otherwise."""
+        _, text_body, html_body = notifier.build_email(ALARM, notifier.ROLE_PASSIVE)
+        self.assertIn("Role:     Passive", text_body)
+        self.assertIn("Role: <strong>Passive", html_body)
+        _, text_body, html_body = notifier.build_email(ALARM)
+        self.assertNotIn("Role:", text_body)
+        self.assertNotIn("Role:", html_body)
+
+    def test_handler_puts_role_in_the_email(self):
+        """End to end, an alarm for a passive firewall sends an email that says Passive."""
+        ses = mock.Mock()
+        ses.send_email.return_value = {"MessageId": "abc"}
+        ec2 = self._ec2_with_enis(2)
+        clients = {"sesv2": ses, "ec2": ec2}
+        env = {**self._env(), "FIREWALL_INSTANCES": json.dumps({"fw2": "i-2"})}
+        with mock.patch.dict(os.environ, env), mock.patch.object(notifier.boto3, "client", side_effect=lambda n: clients[n]):
+            notifier.handler(sns_event(ALARM), None)
+        self.assertIn("Passive", ses.send_email.call_args.kwargs["Content"]["Simple"]["Body"]["Text"]["Data"])
+
     def _env(self):
         """Return the environment variables the handler needs."""
         return {"ALERT_FROM": "aws@arl.psu.edu", "ALERT_TO": "a@arl.psu.edu, b@arl.psu.edu"}

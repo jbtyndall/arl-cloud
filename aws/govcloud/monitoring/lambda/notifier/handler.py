@@ -20,6 +20,11 @@ DEFAULT_COLOR = "#667085"
 OK_SUMMARY = "Back to normal."
 FOOTER = "Automated alert from ARL-ITS firewall monitoring. Replies are not monitored."
 BOLD_PATTERN = re.compile(r"\*\*(.+?)\*\*")
+FIREWALL_ALARM_PATTERN = re.compile(r"^its-(fw\d+)-")
+ACTIVE_FIREWALL_MINIMUM_ENIS = 3
+ROLE_ACTIVE = "Active (carrying traffic)"
+ROLE_PASSIVE = "Passive (standby, no traffic through this firewall)"
+ROLE_UNKNOWN = "Unknown"
 
 
 def log(level, run_id, message):
@@ -170,11 +175,45 @@ def render_summary_html(summary):
     return "".join(paragraphs)
 
 
-def build_email(alarm):
+def firewall_role(ec2_client, run_id, alarm_name, firewall_instances):
+    """Work out whether the firewall an alarm is about is the active or passive HA member right now.
+
+    An active VM-Series firewall in this HA pair holds the data-plane ENIs, so three or more ENIs means active.
+    This is the state at the moment the email is built. A failover caused by the alarm itself can already have
+    moved the ENIs. A lookup failure returns Unknown and never blocks the email.
+
+    Args:
+        ec2_client: A boto3 EC2 client.
+        run_id: Identifier for log lines.
+        alarm_name: The CloudWatch alarm name, for example its-fw2-management-unreachable.
+        firewall_instances: Dictionary mapping a firewall key such as fw2 to its instance ID.
+
+    Returns:
+        None if the alarm is not about one firewall, otherwise ROLE_ACTIVE, ROLE_PASSIVE, or ROLE_UNKNOWN.
+    """
+    match = FIREWALL_ALARM_PATTERN.match(alarm_name)
+    if not match:
+        return None
+    instance_id = firewall_instances.get(match.group(1))
+    if not instance_id:
+        log("WARN", run_id, f"No instance is configured for an alarm's firewall. Alarm={alarm_name}")
+        return ROLE_UNKNOWN
+    try:
+        instance = ec2_client.describe_instances(InstanceIds=[instance_id])["Reservations"][0]["Instances"][0]
+        eni_count = len(instance.get("NetworkInterfaces", []))
+    except Exception as error:
+        log("WARN", run_id, f"Could not read a firewall's network interfaces. InstanceId={instance_id} "
+                            f"Error={type(error).__name__}: {error}")
+        return ROLE_UNKNOWN
+    return ROLE_ACTIVE if eni_count >= ACTIVE_FIREWALL_MINIMUM_ENIS else ROLE_PASSIVE
+
+
+def build_email(alarm, role=None):
     """Create the email subject, plain-text body, and HTML body for an alarm notification.
 
     Args:
         alarm: The alarm notification dictionary from parse_alarm.
+        role: Active or passive text from firewall_role, or None to leave the role line out.
 
     Returns:
         A tuple of (subject, text_body, html_body).
@@ -188,11 +227,15 @@ def build_email(alarm):
     when = format_time(alarm.get("StateChangeTime"))
     where = f"Account {alarm.get('AWSAccountId', 'unknown')}, {alarm.get('Region', 'unknown')}"
 
+    role_text = [f"Role:     {role}"] if role else []
+    role_html = f"<br>Role: <strong>{html.escape(role)}</strong>" if role else ""
+
     text_body = "\n".join([
         f"Alarm:    {name}",
         f"State:    {transition}",
         f"Time:     {when}",
         f"Where:    {where}",
+        *role_text,
         "",
         "SUMMARY",
         render_summary_text(summary),
@@ -209,7 +252,7 @@ def build_email(alarm):
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background-color:#ffffff;border:1px solid #d0d5dd;font-family:Segoe UI,Arial,sans-serif;color:#101828;">
 <tr><td style="background-color:{color};color:#ffffff;padding:14px 24px;font-size:14px;font-weight:bold;letter-spacing:1px;">{html.escape(state)}</td></tr>
 <tr><td style="padding:24px 24px 8px 24px;font-size:20px;font-weight:bold;">{html.escape(name)}</td></tr>
-<tr><td style="padding:0 24px 20px 24px;font-size:13px;color:#475467;">{html.escape(transition)} &nbsp;|&nbsp; {html.escape(when)}<br>{html.escape(where)}</td></tr>
+<tr><td style="padding:0 24px 20px 24px;font-size:13px;color:#475467;">{html.escape(transition)} &nbsp;|&nbsp; {html.escape(when)}<br>{html.escape(where)}{role_html}</td></tr>
 <tr><td style="padding:0 24px 4px 24px;font-size:12px;font-weight:bold;letter-spacing:1px;color:#475467;">SUMMARY</td></tr>
 <tr><td style="padding:0 24px 24px 24px;font-size:15px;line-height:22px;">{render_summary_html(summary)}</td></tr>
 <tr><td style="padding:14px 24px;border-top:1px solid #eaecf0;font-size:12px;color:#667085;">{html.escape(FOOTER)}</td></tr>
@@ -256,11 +299,14 @@ def handler(event, context):
     sender = os.environ["ALERT_FROM"]
     recipients = [address.strip() for address in os.environ["ALERT_TO"].split(",") if address.strip()]
     ses_client = boto3.client("sesv2")
+    ec2_client = boto3.client("ec2")
+    firewall_instances = json.loads(os.environ.get("FIREWALL_INSTANCES", "{}"))
 
     for record in event["Records"]:
         try:
             alarm = parse_alarm(record)
-            subject, text_body, html_body = build_email(alarm)
+            role = firewall_role(ec2_client, run_id, alarm["AlarmName"], firewall_instances)
+            subject, text_body, html_body = build_email(alarm, role)
             message_id = send_email(ses_client, sender, recipients, subject, text_body, html_body)
             log("INFO", run_id, f"Sent an alert email through SES. Alarm={alarm['AlarmName']} "
                                 f"State={alarm['NewStateValue']} From={sender} To={','.join(recipients)} "

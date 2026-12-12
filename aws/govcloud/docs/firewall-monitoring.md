@@ -118,9 +118,37 @@ Where that does not hold up:
 
 Open question for AWS (needs a support case, because only AWS can see it): the ENA allowance counters (`bw_in_allowance_exceeded`, `bw_out_allowance_exceeded`, `pps_allowance_exceeded`, `conntrack_allowance_exceeded`) on all four FW1 and FW2 ENIs in the hours before each hang in the incident table. If the counters are quiet at hang time, the shaping theory is dead. If they are not, that is a finding too.
 
+### ENA network performance metrics (AWS Support's monitoring recommendation)
+
+Not collected, and not collectable from AWS. Checked 2026-12-12: FW1 publishes only `AWS/EC2` metrics, with no `CWAgent` namespace and no allowance counters. The ENA counters (`bw_in_allowance_exceeded`, `bw_out_allowance_exceeded`, `pps_allowance_exceeded`, `conntrack_allowance_exceeded`, `linklocal_allowance_exceeded`) are driver counters inside the guest. AWS documents two ways to read them: `ethtool -S eth0`, or the CloudWatch agent. Both run inside the operating system, and VM-Series is a locked-down PAN-OS appliance, so neither is available and nothing in CloudFormation can change that. The AWS documentation says DPDK-based drivers expose the same counters as extended stats. Whether PAN-OS surfaces them in its CLI is not verified and is a question for Palo Alto. The only current source is AWS Support, who can read the counters on their side (see the open question above).
+
 ### Logs kept for the evidence
 
-- The management subnet flow log group `/its/firewall-monitoring/mgmt-subnet-flowlogs` keeps 365 days (`FlowLogRetentionDays`). It was 30 days and holds about 378 MB per month, so a year costs a few cents a month in CloudWatch. This is the log that shows a hung firewall going silent, and the 2026-12-12 hang would have rolled off on about 2027-01-11 at the old setting. A separate S3 archive (Firehose, bucket, lifecycle) was considered and rejected: it adds a pipeline and a bucket for the sysadmins to own, and a year in CloudWatch covers the need.
+- The management subnet flow log group `/its/firewall-monitoring/mgmt-subnet-flowlogs` keeps 365 days (`FlowLogRetentionDays`). It was 30 days and holds about 378 MB per month, so a year costs a few cents a month in CloudWatch. This is the log that shows a hung firewall going silent, and the 2026-12-12 hang would have rolled off on about 2027-01-11 at the old setting. The problem is 16 months old, so the same logs also go to an S3 archive (below).
+
+### Log archive (in the template, not yet deployed as of 2026-12-12)
+
+CloudWatch Logs subscription filters send the flow log group and the remediator log group to a Firehose stream (`its-firewall-monitor-archive`). Firehose decompresses the records, writes them gzipped to the bucket `arl-its-firewall-logs-<account ID>` under `logs/<log group>/year=/month=/day=/`, and puts anything it cannot process under `errors/`. The bucket is encrypted (SSE-S3), blocks public access, requires TLS, and has no expiry, versioning, or Object Lock. It is operational logging, not audit evidence. Roles: `ARL-ITS-firewall-firehose-role` and `ARL-ITS-firewall-logs-to-firehose-role`. Because the roles start with `ARL-`, the deploy needs a CT-GlobalAdmin STAK.
+
+Subscription filters only catch new lines. The 30 days already in the flow log group need a one-time `aws logs create-export-task` into the same bucket under the `export/` prefix (the bucket policy allows only that prefix for CloudWatch exports).
+
+Not tested until the first deploy: that Firehose accepts the decompression and partitioning settings, and the compressed size per month (my estimate is under 100 MB).
+
+**Deleting the stack leaves the bucket behind on purpose (`DeletionPolicy: Retain`).** To remove it after the stack is deleted, empty it and then delete it (PowerShell, profile `arl-its-govcloud`):
+
+```
+aws s3 rm s3://arl-its-firewall-logs-890884507059 --recursive --profile arl-its-govcloud --region us-gov-west-1
+```
+
+```
+aws s3 rb s3://arl-its-firewall-logs-890884507059 --profile arl-its-govcloud --region us-gov-west-1
+```
+
+Check that the archive is no longer needed before running either command. Deleted objects cannot be recovered.
+
+### Active or passive in alert emails
+
+Emails for the per-firewall alarms (`its-fw1-*` and `its-fw2-*`) have a `Role` line that says `Active (carrying traffic)` or `Passive (standby, no traffic through this firewall)`. The notifier reads the instance's ENI count when the email is sent: three or more means active, the same test the remediator uses. It says `Unknown` if the lookup fails and never blocks the email. The role is the state at send time, so a failover caused by the alarm itself may already have moved the ENIs. The egress and Transit Gateway alarms are not about one firewall and have no Role line. The notifier role has `ec2:DescribeInstances` for this.
 - Detailed (1 minute) EC2 monitoring is enabled on both firewalls as of 2026-12-12. FW2 had it disabled, so FW1 had 1-minute CPU, network, and status-check metrics and FW2 had 5-minute ones. It is set on the instances directly and is not part of the stack, because the template only takes the instance IDs. If an instance is ever replaced, enable it again with `aws ec2 monitor-instances`. It costs a small per-instance charge for the extra metrics.
 
 ## Reviewing what the remediator did

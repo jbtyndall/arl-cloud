@@ -120,6 +120,9 @@ Resources:
                 Condition:
                   StringEquals:
                     ses:FromAddress: !Ref AlertFromAddress
+              - Effect: Allow
+                Action: ec2:DescribeInstances
+                Resource: "*"
 
   NotifierLogGroup:
     Type: AWS::Logs::LogGroup
@@ -143,6 +146,7 @@ Resources:
         Variables:
           ALERT_FROM: !Ref AlertFromAddress
           ALERT_TO: !Ref AlertToAddresses
+          FIREWALL_INSTANCES: !Sub '{"fw1": "${Firewall1InstanceId}", "fw2": "${Firewall2InstanceId}"}'
 
   NotifierInvokePermission:
     Type: AWS::Lambda::Permission
@@ -444,6 +448,142 @@ Resources:
         - MetricNamespace: ARL/FirewallMonitor
           MetricName: Fw2PanoramaFlowRecords
           MetricValue: "1"
+
+  # ------------------------------------------------------------ Log archive
+  ArchiveBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub arl-its-firewall-logs-${AWS::AccountId}
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  ArchiveBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref ArchiveBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: s3:*
+            Resource:
+              - !GetAtt ArchiveBucket.Arn
+              - !Sub ${ArchiveBucket.Arn}/*
+            Condition:
+              Bool: { aws:SecureTransport: "false" }
+          - Sid: AllowLogsExport
+            Effect: Allow
+            Principal: { Service: !Sub "logs.${AWS::Region}.amazonaws.com" }
+            Action: s3:GetBucketAcl
+            Resource: !GetAtt ArchiveBucket.Arn
+            Condition:
+              StringEquals: { "aws:SourceAccount": !Ref AWS::AccountId }
+          - Sid: AllowLogsExportWrite
+            Effect: Allow
+            Principal: { Service: !Sub "logs.${AWS::Region}.amazonaws.com" }
+            Action: s3:PutObject
+            Resource: !Sub ${ArchiveBucket.Arn}/export/*
+            Condition:
+              StringEquals:
+                "aws:SourceAccount": !Ref AWS::AccountId
+                "s3:x-amz-acl": bucket-owner-full-control
+
+  FirehoseRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: ARL-ITS-firewall-firehose-role
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: firehose.amazonaws.com }
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: { "sts:ExternalId": !Ref AWS::AccountId }
+      Policies:
+        - PolicyName: write-archive-bucket
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [s3:AbortMultipartUpload, s3:GetBucketLocation, s3:ListBucket, s3:ListBucketMultipartUploads, s3:PutObject]
+                Resource:
+                  - !GetAtt ArchiveBucket.Arn
+                  - !Sub ${ArchiveBucket.Arn}/*
+
+  ArchiveStream:
+    Type: AWS::KinesisFirehose::DeliveryStream
+    Properties:
+      DeliveryStreamName: its-firewall-monitor-archive
+      DeliveryStreamType: DirectPut
+      ExtendedS3DestinationConfiguration:
+        BucketARN: !GetAtt ArchiveBucket.Arn
+        RoleARN: !GetAtt FirehoseRole.Arn
+        Prefix: "logs/!{partitionKeyFromQuery:source}/year=!{timestamp:yyyy}/month=!{timestamp:MM}/day=!{timestamp:dd}/"
+        ErrorOutputPrefix: "errors/!{firehose:error-output-type}/year=!{timestamp:yyyy}/month=!{timestamp:MM}/"
+        BufferingHints: { IntervalInSeconds: 300, SizeInMBs: 64 }
+        CompressionFormat: GZIP
+        DynamicPartitioningConfiguration: { Enabled: true }
+        ProcessingConfiguration:
+          Enabled: true
+          Processors:
+            - Type: Decompression
+              Parameters:
+                - { ParameterName: CompressionFormat, ParameterValue: GZIP }
+            - Type: MetadataExtraction
+              Parameters:
+                - { ParameterName: MetadataExtractionQuery, ParameterValue: "{source: .logGroup | sub(\"^/\"; \"\") | gsub(\"/\"; \"-\")}" }
+                - { ParameterName: JsonParsingEngine, ParameterValue: JQ-1.6 }
+            - Type: AppendDelimiterToRecord
+              Parameters:
+                - { ParameterName: Delimiter, ParameterValue: "\\n" }
+
+  LogsToFirehoseRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: ARL-ITS-firewall-logs-to-firehose-role
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: !Sub "logs.${AWS::Region}.amazonaws.com" }
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: { "aws:SourceAccount": !Ref AWS::AccountId }
+      Policies:
+        - PolicyName: put-to-archive-stream
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [firehose:PutRecord, firehose:PutRecordBatch]
+                Resource: !GetAtt ArchiveStream.Arn
+
+  FlowLogArchiveSubscription:
+    Type: AWS::Logs::SubscriptionFilter
+    Properties:
+      LogGroupName: !Ref FlowLogGroup
+      FilterPattern: ""
+      DestinationArn: !GetAtt ArchiveStream.Arn
+      RoleArn: !GetAtt LogsToFirehoseRole.Arn
+
+  RemediatorArchiveSubscription:
+    Type: AWS::Logs::SubscriptionFilter
+    Properties:
+      LogGroupName: !Ref RemediatorLogGroup
+      FilterPattern: ""
+      DestinationArn: !GetAtt ArchiveStream.Arn
+      RoleArn: !GetAtt LogsToFirehoseRole.Arn
 
   # ------------------------------------------------------------------ Restart history
   Fw1AutoRestartAlarmFilter:
