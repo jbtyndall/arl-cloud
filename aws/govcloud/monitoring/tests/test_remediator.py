@@ -172,6 +172,29 @@ class HandlerTests(unittest.TestCase):
             remediator.wait_until_running(ec2, "RUN123", "i-1")
         self.assertEqual(sleep.call_count, 2)
 
+    def test_stale_stopped_read_right_after_start_is_not_a_failure(self):
+        """A stopped read that still carries our own stop reason (2026-12-11) keeps polling until running."""
+        ec2 = mock.Mock()
+        stale = {"Reservations": [{"Instances": [{"State": {"Name": "stopped"},
+                                                  "StateReason": {"Code": "Client.UserInitiatedShutdown",
+                                                                  "Message": "Client.UserInitiatedShutdown: User initiated shutdown"}}]}]}
+        running = {"Reservations": [{"Instances": [{"State": {"Name": "running"}}]}]}
+        ec2.describe_instances.side_effect = [stale, running]
+        with mock.patch.object(remediator.time, "sleep"):
+            remediator.wait_until_running(ec2, "RUN123", "i-1")
+        self.assertEqual(ec2.describe_instances.call_count, 2)
+
+    def test_stale_stopped_read_that_never_clears_times_out(self):
+        """If the start never registers, the wait still ends in a failure instead of looping forever."""
+        ec2 = mock.Mock()
+        stale = {"Reservations": [{"Instances": [{"State": {"Name": "stopped"},
+                                                  "StateReason": {"Code": "Client.UserInitiatedShutdown"}}]}]}
+        ec2.describe_instances.return_value = stale
+        with mock.patch.object(remediator.time, "sleep"):
+            with self.assertRaises(RuntimeError):
+                remediator.wait_until_running(ec2, "RUN123", "i-1")
+        self.assertEqual(ec2.describe_instances.call_count, remediator.START_WAIT_MAX_ATTEMPTS)
+
     def _sent_bodies(self, ses):
         """Return the (text, html) bodies from the last SES call.
 

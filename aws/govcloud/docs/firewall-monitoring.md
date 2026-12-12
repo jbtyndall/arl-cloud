@@ -74,6 +74,14 @@ Fixed 2026-12-10:
 
 Why FW1's management plane hung at 04:10 is not determined. A firewall hang is still the underlying problem.
 
+### Incident: 2026-12-11 false AUTO-RESTART FAILED email for FW2
+
+At 23:46 UTC `its-fw2-management-unreachable` fired on the standby FW2 and the remediator stopped it. At 23:51:03 UTC it called `StartInstances`. The first status poll ran in the same second, and EC2 still reported `stopped` with the reason from our own stop (`Client.UserInitiatedShutdown`). The check from 2026-12-10 treated any state other than `pending` as a failed start, so it sent AUTO-RESTART FAILED and raised. FW2 was in fact `running` with status checks `ok` and `ok` right after.
+
+Fixed 2026-12-11: a `stopped` read with reason code `Client.UserInitiatedShutdown` keeps polling. A real revert (for example `Client.InvalidKMSKey`) still fails at once, and a stale read that never clears fails after the 2 minute limit. Two unit tests cover it. Deployed 2026-12-11 as `CT-GlobalAdmin` (STAK generated through the Kion API, `POST /v3/temporary-credentials/cloud-access-role`). Verified: the live Lambda code contains the fix and the mode is still `enabled` (parameter version 3). Not tested against a real restart.
+
+Why FW2's management plane hung is not determined. This is the second management hang in two days (FW1 on 2026-12-10, FW2 on 2026-12-11).
+
 ## Reviewing what the remediator did
 
 The remediator logs one `Evaluated a firewall alarm` line for every ALARM notification, with the alarm, instance, mode, action (`would-restart`, `restart`, or `skip`), and reason. In `dry-run` it also emails each would-restart. A quiet log means no alarm reached ALARM, not that the monitor is broken. Review these every few days, and check that `Mode=enabled` after any redeploy.

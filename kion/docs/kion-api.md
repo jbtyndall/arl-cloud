@@ -1,6 +1,6 @@
 # Kion API
 
-Last updated: 2026-12-06
+Last updated: 2026-12-11
 
 How to query and drive Kion's API for ARL. Found 2026-12-03 while attaching the Azure platform subscriptions (KION-09). Everything here was run against the live instance unless it says "untested."
 
@@ -55,6 +55,9 @@ Rules:
 | `POST /v3/account-cache/{id}/convert/{project_id}?start_datecode=202612` | Attaches a cached account to a project. `start_datecode` is `YYYYMM` and is required. Kion then applies the project's cloud rules and access roles. Returns the new account ID as `record_id` | `DELETE /v3/account/revert/{id}` (untested) |
 | `DELETE /v3/project-cloud-access-role/{id}` | Deletes a project CAR. Kion removes its IAM role from the AWS accounts. Used 2026-12-06 on CAR 10 | Recreate the CAR with the same settings |
 | `POST /v3/project-cloud-access-role` with `name`, `project_id`, `aws_iam_role_name`, `account_ids`, `aws_iam_policies` (policy IDs), `user_group_ids`, and the access flags | Creates a project CAR. Returns `record_id`. Used 2026-12-06 for CAR 64 | `DELETE` it |
+| `POST /v3/temporary-credentials/cloud-access-role` with `account_number` and `cloud_access_role_name` (`GlobalAdmin`) | Generates a STAK. Returns `access_key`, `secret_access_key`, and `session_token` under `data`. Used 2026-12-11 for ARL-ITS (890884507059). Creates nothing in AWS beyond the session | None needed. It expires |
+
+`GET /v3/me/cloud-access-role` lists the roles and accounts the key can generate credentials for. GlobalAdmin is there for every account under the OU. The project-level CAR lists do not show it because it is attached at the OU.
 
 `PATCH /v3/project-cloud-access-role/{id}` cannot change `aws_iam_role_name`. It is set at creation, so changing it means delete and recreate (2026-12-06, from the swagger).
 

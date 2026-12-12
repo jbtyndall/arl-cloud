@@ -31,6 +31,7 @@ STOP_WAIT_DELAY_SECONDS = 5
 STOP_WAIT_MAX_ATTEMPTS = 150
 START_WAIT_DELAY_SECONDS = 5
 START_WAIT_MAX_ATTEMPTS = 24
+STALE_STOP_REASON_CODE = "Client.UserInitiatedShutdown"
 
 
 def log(level, run_id, message):
@@ -146,6 +147,11 @@ def wait_until_running(ec2_client, run_id, instance_id):
     instance fell back to stopped because the role could not create the KMS grant for its encrypted volume.
     The EC2 running waiter does not treat stopped as a failure, so this polls directly.
 
+    On 2026-12-11 the first poll, made in the same second as the start, still returned stopped with the reason
+    from our own stop (Client.UserInitiatedShutdown) because EC2 had not registered the start yet. That is not a
+    failure, so a stopped state with that reason keeps polling. A real revert carries a different reason, such as
+    Client.InvalidKMSKey, and fails immediately.
+
     Args:
         ec2_client: A boto3 EC2 client.
         run_id: Identifier for log lines.
@@ -164,7 +170,8 @@ def wait_until_running(ec2_client, run_id, instance_id):
         if state == "running":
             log("INFO", run_id, f"EC2 instance is running. InstanceId={instance_id} Changes=State: pending -> running")
             return
-        if state != "pending":
+        stale_stop_read = state == "stopped" and instance.get("StateReason", {}).get("Code") == STALE_STOP_REASON_CODE
+        if state != "pending" and not stale_stop_read:
             break
         time.sleep(START_WAIT_DELAY_SECONDS)
     raise RuntimeError(f"The instance did not reach running after the start. State is {state}. {reason}".strip())
