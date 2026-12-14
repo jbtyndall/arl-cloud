@@ -1,6 +1,6 @@
 # Azure Tenant and Subscriptions
 
-Last updated: 2026-12-03
+Last updated: 2026-12-14
 
 ## Tenant
 
@@ -101,6 +101,20 @@ Panorama (10.254.254.50) manages the AWS firewalls. The expectation is that NETM
 | Break-glass account | admin@arlpsu.onmicrosoft.us (object ID 5491b90a-d7ea-468d-a83e-dd8d8fbe7bee). Standing Global Administrator. Protected by a YubiKey kept in the safe. Microsoft recommends two, excluded from Conditional Access, with an alert on any sign-in. A sign-in alert is built (IAM-11, `alert-logging-breakglass-signin`). Add a second account (IAM-11b, waits for safe access) |
 | Day-to-day admin accounts | `ss.<id>@arlpsu.onmicrosoft.us`. Eligible for Global Administrator through PIM, so activate the role before doing admin work |
 | MFA for `ss.` accounts | Microsoft Authenticator |
+
+## Conditional Access: SIL REN
+
+Conditional Access is managed in the portal, not in Terraform. `ARLPSU-Internal-Block External Access` blocks all apps from every location that is not excluded. Entra sees the public address after NAT, so private ranges never match.
+
+| Item | Detail |
+|---|---|
+| Named location `SIL REN NAT` | ID `0d857819-6ffb-42ce-ae40-5431956efd38`. `146.186.7.66/32`, trusted. The external address of the SIL Cisco Firepower 2110 (IT-221751). If NETM changes it, update the location or SIL sign-ins fail with error 53003 |
+| Exclusion | Excluded on `ARLPSU-Internal-Block External Access`, alongside AWS GovCloud, CallTower, DC NAT, Host NAT, NetSkope, and VPN NAT |
+| Policy `ARLPSU-SIL-Block All Apps Except Chat` | ID `af25db02-49c5-4c5e-b782-4318998403e8`. Enabled 2026-12-14. Blocks every app except Chat (`80e447b3-b469-4c3a-b3e7-0daa5dbe2cf1`) for sign-ins from `SIL REN NAT`. Break-glass and `f30b9908-ce6c-4fc1-bb05-68fa50e97b92` are excluded |
+
+- The two policies work together. The exclusion lets the SIL past the first block, and the SIL policy limits it to Chat. Disabling or deleting the SIL policy gives the SIL full access.
+- Microsoft Graph cannot be targeted or excluded in Conditional Access. If Chat sign-in fails from the SIL because of this policy, set the policy back to report-only.
+- Status: enabled without a report-only result. No SIL sign-in had been checked as of 2026-12-14.
 
 ## Open questions
 

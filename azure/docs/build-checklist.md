@@ -1,6 +1,6 @@
 # Azure Build Checklist
 
-Last updated: 2026-12-07
+Last updated: 2026-12-14
 
 The one list of what is built, what is open, and what comes next for Azure. Detail lives in the linked docs. Update this file whenever Azure changes, and renumber nothing. A finished item keeps its ID.
 
@@ -65,6 +65,7 @@ Detail: `rbac-and-access.md`.
 | IAM11b | Second break-glass account, excluded from Conditional Access, added to the alert list | Not started | **Revisit week of 2026-12-07, when John has safe access** (second YubiKey). Add its object ID to `breakglass_account_object_ids` and to the CA exclusions (currently by user object ID in five policies) |
 | IAM12 | Second member of `AZ-ARLPSU-Owner` (ss.mfw113) | Not started | After IAM05 confirms P2 |
 | IAM13 | Quarterly Entra access review on `AZ-ARLPSU-Owner` | Not started | Terraform ignores membership, so nothing else reviews it. **Verify** licensing |
+| IAM14 | SIL REN sign-in limited to Chat (IT-221751): named location `SIL REN NAT`, exclusion on `ARLPSU-Internal-Block External Access`, and policy `ARLPSU-SIL-Block All Apps Except Chat` | In progress | Built in the portal 2026-12-14. The policy was enabled without a report-only result. **Not verified:** no SIL sign-in to Chat checked yet, and Microsoft Graph cannot be excluded, so Chat may be blocked. Detail in `tenant-and-subscriptions.md`. Conditional Access is not in Terraform |
 
 ## TEN: Tenant, billing, and structure
 

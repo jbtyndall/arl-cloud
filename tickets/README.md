@@ -14,6 +14,7 @@ Records of ITS Service Desk tickets that need to be revisited later: what was as
 
 | Ticket | Subject | Status |
 |---|---|---|
+| [IT-221751](it-221751.md) | Access to ARL CHAT2 from the SIL REN | Tenant changes made 2026-12-14. Waiting on a SIL user to confirm a Chat sign-in |
 | [IT-230475](it-230475.md) | Close out AWS account OEX Communications 983619020005 | Draft reply, not sent. Account closed, in 90-day hold until 2027-03-07 |
 | [IT-231740](it-231740.md) | Bedrock OpenAI model access not reaching GovCloud account | Reply ready to send, waiting on requesters |
 | [IT-232444](it-232444.md) | Move a locally running web application to ARL cloud | Draft reply to requester's answers, not sent |
