@@ -1,6 +1,5 @@
 """Drains the partner's queue: receive, copy, then delete only what succeeded."""
 
-import json
 import logging
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -12,6 +11,7 @@ from copy_result import CopyResult
 from message_outcome import MessageOutcome
 from run_summary import RunSummary
 from s3_event_parser import S3EventParser
+from structured_log import log_event
 
 MAX_MESSAGES_PER_RECEIVE = 10
 LONG_POLL_SECONDS = 20
@@ -63,7 +63,7 @@ class Consumer:
             ClientError: If the queue cannot be read, for example the key was rotated and the secret is stale.
         """
         summary = RunSummary(queue_depth=self._queue_depth())
-        logger.info("action=run_start queue_depth=%d", summary.queue_depth)
+        log_event(logger, logging.INFO, "run_start", queue_depth=summary.queue_depth)
 
         with ThreadPoolExecutor(max_workers=self._worker_threads) as pool:
             while seconds_remaining() >= self._min_seconds_to_receive + LONG_POLL_SECONDS:
@@ -74,13 +74,15 @@ class Consumer:
                 self._record(summary, outcomes)
                 self._delete_succeeded(summary, outcomes)
 
-        logger.info(
-            "action=run_end saved=%d skipped=%d failed=%d test_messages=%d deleted=%d",
-            summary.files_saved,
-            summary.files_skipped,
-            summary.files_failed,
-            summary.test_messages,
-            summary.messages_deleted,
+        log_event(
+            logger,
+            logging.INFO,
+            "run_end",
+            saved=summary.files_saved,
+            skipped=summary.files_skipped,
+            failed=summary.files_failed,
+            test_messages=summary.test_messages,
+            deleted=summary.messages_deleted,
         )
         return summary
 
@@ -129,11 +131,7 @@ class Consumer:
         )
         receive_count = int(attributes.get("ApproximateReceiveCount", "1"))
         if receive_count >= RECEIVE_COUNT_WARNING:
-            logger.warning(
-                "action=near_dead_letter message_id=%s receive_count=%d (the partner's dead-letter queue takes it at 5)",
-                message_id,
-                receive_count,
-            )
+            log_event(logger, logging.WARNING, "near_dead_letter", message_id=message_id, receive_count=receive_count)
 
         current_file = None
         try:
@@ -141,7 +139,7 @@ class Consumer:
             if not files:
                 outcome.is_test_message = True
                 outcome.succeeded = True
-                logger.info("action=test_message message_id=%s", message_id)
+                log_event(logger, logging.INFO, "test_message", message_id=message_id)
                 return outcome
             for source_file in files:
                 current_file = source_file
@@ -154,12 +152,7 @@ class Consumer:
             failure = FailureClassifier.to_log_fields(error)
             failure["key"] = current_file.key if current_file else None
             failure["version"] = current_file.version_id if current_file else None
-            logger.error(
-                "action=copy_failed message_id=%s receive_count=%d failure=%s",
-                message_id,
-                receive_count,
-                json.dumps(failure),
-            )
+            log_event(logger, logging.ERROR, "copy_failed", message_id=message_id, receive_count=receive_count, **failure)
         return outcome
 
     @staticmethod
@@ -195,4 +188,4 @@ class Consumer:
         response = self._queue.delete_message_batch(QueueUrl=self._queue_url, Entries=entries)
         summary.messages_deleted += len(response.get("Successful", []))
         for failure in response.get("Failed", []):
-            logger.error("action=delete_message_failed id=%s code=%s", failure.get("Id"), failure.get("Code"))
+            log_event(logger, logging.ERROR, "delete_message_failed", id=failure.get("Id"), code=failure.get("Code"))

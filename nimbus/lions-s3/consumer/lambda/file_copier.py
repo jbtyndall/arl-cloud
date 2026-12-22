@@ -11,6 +11,7 @@ from copy_result import CopyResult
 from failure_classifier import FailureClassifier
 from failure_side import FailureSide
 from source_file import SourceFile
+from structured_log import log_event
 
 SOURCE_VERSION_METADATA = "source-version-id"
 SOURCE_MODIFIED_METADATA = "source-last-modified"
@@ -62,8 +63,13 @@ class FileCopier:
         with FailureClassifier.side(FailureSide.LANDING):
             landing_modified = self._landing_last_modified(source_file.key)
         if landing_modified is not None and landing_modified >= source_modified:
-            logger.info(
-                "action=skip key=%s version=%s reason=landing_has_same_or_newer", source_file.key, source_file.version_id
+            log_event(
+                logger,
+                logging.INFO,
+                "skip",
+                key=source_file.key,
+                version=source_file.version_id,
+                reason="landing_has_same_or_newer",
             )
             return CopyResult.SKIPPED
 
@@ -95,12 +101,14 @@ class FileCopier:
             raise RuntimeError(
                 f"Saved size {saved_size} does not match source size {source_size} for {source_file.key}."
             )
-        logger.info(
-            "action=create key=%s version=%s bytes=%d landing_bucket=%s",
-            source_file.key,
-            source_file.version_id,
-            source_size,
-            self._landing_bucket,
+        log_event(
+            logger,
+            logging.INFO,
+            "create",
+            key=source_file.key,
+            version=source_file.version_id,
+            bytes=source_size,
+            landing_bucket=self._landing_bucket,
         )
         return CopyResult.SAVED
 

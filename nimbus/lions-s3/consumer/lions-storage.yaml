@@ -1,0 +1,84 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Landing bucket for the LIONS delivery in the Nimbus account (us-gov-west-1). The bucket holds the files the
+  consumer copies from LIONS. It has its own stack so it survives changes to, or removal of, the consumer stack.
+  Deploy this stack first. See nimbus/lions-s3/README.md.
+
+Parameters:
+  LandingBucketName:
+    Type: String
+    AllowedPattern: "^[a-z0-9][a-z0-9-]*-[0-9]{12}-us-gov-(west|east)-1-an$"
+    Description: Name of the landing bucket. It is created in the account regional namespace, so it must end with -<account ID>-<Region>-an.
+  LandingBucketVersioning:
+    Type: String
+    Default: Enabled
+    AllowedValues: [Enabled, Suspended]
+    Description: Enabled keeps every version when LIONS rewrites a file. Suspended stops versioning.
+  LandingBucketKmsKeyArn:
+    Type: String
+    Default: ""
+    Description: KMS key ARN for the landing bucket. Leave empty to use S3-managed encryption (SSE-S3). Use the same value in the consumer stack.
+  AccessLogBucketName:
+    Type: String
+    Default: arl-local-s3-access-logs-663684808208-us-gov-west-1
+    Description: Bucket that receives S3 access logs for the landing bucket. It must be in this Region. Leave empty to turn access logging off.
+
+Conditions:
+  UseKms: !Not [!Equals [!Ref LandingBucketKmsKeyArn, ""]]
+  UseAccessLogs: !Not [!Equals [!Ref AccessLogBucketName, ""]]
+
+Resources:
+  LandingBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Ref LandingBucketName
+      BucketNamespace: account-regional
+      LoggingConfiguration: !If
+        - UseAccessLogs
+        - DestinationBucketName: !Ref AccessLogBucketName
+          LogFilePrefix: !Sub "${LandingBucketName}/"
+        - !Ref "AWS::NoValue"
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      VersioningConfiguration:
+        Status: !Ref LandingBucketVersioning
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - BucketKeyEnabled: !If [UseKms, true, !Ref "AWS::NoValue"]
+            ServerSideEncryptionByDefault:
+              SSEAlgorithm: !If [UseKms, "aws:kms", AES256]
+              KMSMasterKeyID: !If [UseKms, !Ref LandingBucketKmsKeyArn, !Ref "AWS::NoValue"]
+
+  LandingBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref LandingBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !Sub "arn:${AWS::Partition}:s3:::${LandingBucketName}"
+              - !Sub "arn:${AWS::Partition}:s3:::${LandingBucketName}/*"
+            Condition:
+              Bool:
+                "aws:SecureTransport": "false"
+
+Outputs:
+  LandingBucketName:
+    Description: Bucket that receives the files. Use this name in the consumer stack.
+    Value: !Ref LandingBucket
+  LandingBucketArn:
+    Description: ARN of the landing bucket.
+    Value: !GetAtt LandingBucket.Arn

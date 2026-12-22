@@ -3,3 +3,4 @@ aws/govcloud/monitoring/packaged.yaml
 __pycache__/
 *.pyc
 aws/govcloud/monitoring/packaged-egress.yaml
+nimbus/lions-s3/consumer/packaged.yaml

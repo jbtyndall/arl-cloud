@@ -121,10 +121,9 @@ class CopyFailedLogTests(unittest.TestCase):
         with self.assertLogs("consumer", level="ERROR") as captured:
             consumer.run(lambda: 900)
 
-        line = captured.records[0].getMessage()
-        self.assertIn("action=copy_failed", line)
-        self.assertIn("receive_count=2", line)
-        failure = json.loads(line.split("failure=", 1)[1])
+        failure = json.loads(captured.records[0].getMessage())
+        self.assertEqual(failure["action"], "copy_failed")
+        self.assertEqual(failure["receive_count"], 2)
         self.assertEqual(failure["key"], "a/my file.zip")
         self.assertEqual(failure["version"], "v1")
         self.assertEqual(failure["category"], "key_rejected")

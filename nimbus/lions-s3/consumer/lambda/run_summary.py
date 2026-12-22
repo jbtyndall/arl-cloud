@@ -16,6 +16,7 @@ class RunSummary:
         test_messages: s3:TestEvent messages deleted.
         messages_deleted: Messages removed from the queue.
         max_message_age_seconds: Age of the oldest message received this run, or None if none were received.
+        key_age_days: Days since the LIONS key was saved in Secrets Manager, or None if unknown.
     """
 
     queue_depth: int = 0
@@ -25,3 +26,4 @@ class RunSummary:
     test_messages: int = 0
     messages_deleted: int = 0
     max_message_age_seconds: Optional[float] = None
+    key_age_days: Optional[float] = None

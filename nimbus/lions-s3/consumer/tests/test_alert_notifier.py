@@ -63,6 +63,19 @@ def event(minutes_before_anchor: float, message: str) -> dict:
     return {"timestamp": int(moment.timestamp() * 1000), "message": message}
 
 
+def log_line(level: str, fields: dict) -> str:
+    """Build a log line the way Lambda writes it: a prefix, then the JSON the consumer logged.
+
+    Args:
+        level: Log level name.
+        fields: The JSON fields.
+
+    Returns:
+        The log line.
+    """
+    return f"[{level}]\t2026\tid\t{json.dumps(fields, separators=(',', ':'))}\n"
+
+
 def failed_line(key, category="key_rejected", receive_count=1, version="v1", error="ClientError: x") -> str:
     """Build a copy_failed log line like the consumer writes.
 
@@ -76,8 +89,18 @@ def failed_line(key, category="key_rejected", receive_count=1, version="v1", err
     Returns:
         The log line.
     """
-    failure = json.dumps({"category": category, "error": error, "key": key, "version": version})
-    return f"[ERROR]\t2026\tid\taction=copy_failed message_id=m receive_count={receive_count} failure={failure}\n"
+    return log_line(
+        "ERROR",
+        {
+            "action": "copy_failed",
+            "message_id": "m",
+            "receive_count": receive_count,
+            "category": category,
+            "error": error,
+            "key": key,
+            "version": version,
+        },
+    )
 
 
 def reader_for(events) -> AlertLogReader:
@@ -110,7 +133,7 @@ class LogReaderTests(unittest.TestCase):
         self.assertEqual(findings.failed_files[0].first_failed, ANCHOR - timedelta(minutes=20))
 
     def test_a_file_saved_after_its_last_failure_is_not_listed(self):
-        saved = "[INFO]\t2026\tid\taction=create key=a.zip version=v1 bytes=5 landing_bucket=b\n"
+        saved = log_line("INFO", {"action": "create", "key": "a.zip", "version": "v1", "bytes": 5, "landing_bucket": "b"})
         reader = reader_for([event(10, failed_line("a.zip")), event(5, saved)])
         self.assertEqual(reader.read(ANCHOR, ANCHOR).failed_files, [])
 
@@ -121,15 +144,17 @@ class LogReaderTests(unittest.TestCase):
         self.assertIsNone(findings.latest_problem)
 
     def test_run_failure_without_a_file_becomes_the_latest_problem(self):
-        failure = json.dumps({"category": "partner_unreachable", "error": "ConnectTimeoutError: x"})
-        reader = reader_for([event(3, f"[ERROR]\t2026\tid\taction=run_failed failure={failure}\n")])
+        failure = log_line(
+            "ERROR", {"action": "run_failed", "category": "partner_unreachable", "error": "ConnectTimeoutError: x"}
+        )
+        reader = reader_for([event(3, failure)])
         findings = reader.read(ANCHOR, ANCHOR)
         self.assertEqual(findings.failed_files, [])
         self.assertEqual(findings.latest_problem.category, "partner_unreachable")
 
     def test_reads_last_run_queue_depth_last_saved_and_message_age(self):
-        saved = "[INFO]\t2026\tid\taction=create key=a b.zip version=None bytes=5 landing_bucket=b\n"
-        started = "[INFO]\t2026\tid\taction=run_start queue_depth=7\n"
+        saved = log_line("INFO", {"action": "create", "key": "a b.zip", "version": None, "bytes": 5, "landing_bucket": "b"})
+        started = log_line("INFO", {"action": "run_start", "queue_depth": 7})
         metrics = json.dumps({"_aws": {}, "MessageAgeSecondsMax": 7200, "QueueDepth": 7})
         reader = reader_for([event(50, saved), event(6, started), event(5, metrics)])
         findings = reader.read(ANCHOR, ANCHOR)

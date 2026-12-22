@@ -35,6 +35,8 @@ class MetricsEmitter:
         }
         if summary.max_message_age_seconds is not None:
             values["MessageAgeSecondsMax"] = (summary.max_message_age_seconds, "Seconds")
+        if summary.key_age_days is not None:
+            values["KeyAgeDays"] = (round(summary.key_age_days, 2), "None")
 
         line = {
             "_aws": {

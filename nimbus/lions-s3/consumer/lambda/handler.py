@@ -1,7 +1,7 @@
 """Lambda entry point for the LIONS consumer."""
 
-import json
 import logging
+from datetime import datetime, timezone
 
 import boto3
 from botocore.config import Config
@@ -14,6 +14,7 @@ from metrics_emitter import MetricsEmitter
 from partner_credentials import PartnerCredentials
 from s3_event_parser import S3EventParser
 from settings import Settings
+from structured_log import log_event
 
 logging.getLogger().setLevel(logging.INFO)
 logger = logging.getLogger(__name__)
@@ -51,7 +52,7 @@ def lambda_handler(event, context):
     try:
         return _run(context)
     except Exception as error:
-        logger.error("action=run_failed failure=%s", json.dumps(FailureClassifier.to_log_fields(error)))
+        log_event(logger, logging.ERROR, "run_failed", **FailureClassifier.to_log_fields(error))
         raise
 
 
@@ -87,6 +88,7 @@ def _run(context) -> dict:
         min_seconds_to_receive=settings.min_seconds_to_receive,
     )
     summary = consumer.run(lambda: context.get_remaining_time_in_millis() / 1000)
+    summary.key_age_days = credentials.age_days(datetime.now(timezone.utc))
     MetricsEmitter(settings.metrics_namespace).emit(summary)
     return {
         "files_saved": summary.files_saved,

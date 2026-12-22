@@ -2,6 +2,8 @@
 
 import json
 from dataclasses import dataclass
+from datetime import datetime
+from typing import Optional
 
 
 @dataclass(frozen=True)
@@ -11,10 +13,13 @@ class PartnerCredentials:
     Attributes:
         access_key_id: Access key ID.
         secret_access_key: Secret access key.
+        created: When this value was saved in Secrets Manager, or None if unknown. This is when Nimbus installed the
+            key, so it is a close measure of the key's age.
     """
 
     access_key_id: str
     secret_access_key: str
+    created: Optional[datetime] = None
 
     def __repr__(self) -> str:
         """Hide the secret if an instance is ever logged by accident.
@@ -56,4 +61,21 @@ class PartnerCredentials:
         missing = [key for key in ("access_key_id", "secret_access_key") if not data.get(key)]
         if missing:
             raise RuntimeError(f"Secret '{secret_name}' is missing: {', '.join(missing)}.")
-        return cls(access_key_id=data["access_key_id"], secret_access_key=data["secret_access_key"])
+        return cls(
+            access_key_id=data["access_key_id"],
+            secret_access_key=data["secret_access_key"],
+            created=response.get("CreatedDate"),
+        )
+
+    def age_days(self, now: datetime) -> Optional[float]:
+        """Work out how old the saved key is.
+
+        Args:
+            now: The current time, with a time zone.
+
+        Returns:
+            The age in days, or None if the save date is not known.
+        """
+        if self.created is None:
+            return None
+        return (now - self.created).total_seconds() / 86400
