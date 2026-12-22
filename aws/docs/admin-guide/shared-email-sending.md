@@ -241,7 +241,7 @@ Everything above can be done from a terminal. These commands were run against Go
 
 First sign in: `! aws sso login --profile arlpsu-govcloud`. One GovCloud login covers every account. The commands below are for Git Bash from the repository root. Always pass `--profile`, because the default profile has no credentials. StackSet commands use the `arl-its-govcloud` profile with `--call-as DELEGATED_ADMIN`. The SCP commands use `arlpsu-govcloud`.
 
-The create, deploy, check, and remove StackSet commands below were run from `arl-its-govcloud` on 2026-12-22 and worked. The change-parameters command was not run from there.
+The create, deploy, check, and remove StackSet commands below were run from `arl-its-govcloud` on 2026-12-22 and worked. `update-stack-set` also worked from there for a template change. Changing a parameter was not run from there.
 
 ### Create the StackSet and deploy to an account
 
@@ -338,7 +338,7 @@ Remove `-WhatIf` and answer the prompt to run it. A role created this way is not
 | Unapproved role denied | Tested. Not known whether the identity policy or the SCP did it |
 | `ses:FromAddress` lock | Tested 2026-11-29. A wrong From is denied for `SendEmail` and `SendRawEmail`. Raw messages with a different header From were accepted, but the recipient's inbox showed the envelope From, so SES replaced the header. Checked in Outlook only |
 | StackSet deploy and update (CLI) | Deployed to ARL-ITS-Sandbox, updated (`update-stack-set` changed the From address and the role condition), and removed on 2026-11-29. IAM changes to the deployed role from the sandbox admin were all denied |
-| StackSet from ARL-ITS (delegated administrator), CLI | Tested 2026-12-22 in ARL-ITS-Sandbox: create, deploy, send as the role, wrong From denied, SSO administrator edit and delete denied, remove, delete. `update-stack-set` from ARL-ITS was not run |
+| StackSet from ARL-ITS (delegated administrator), CLI | Tested 2026-12-22 in ARL-ITS-Sandbox: create, deploy, send as the role, wrong From denied, SSO administrator edit and delete denied, remove, delete. `update-stack-set` from ARL-ITS worked for a template change on 2026-12-22. A parameter change was not run |
 | StackSet in the console | **Not yet walked through.** Steps are written from the CLI test and the CloudFormation console layout. Screen labels may differ. Correct this guide the first time you use it |
 | Drift detection, per-account parameter overrides, a second account | Not tested |
 | Scripts | Run live in ARL-ITS-Sandbox, including `-DetachScp` (2026-11-29). The SCP was re-attached afterward |

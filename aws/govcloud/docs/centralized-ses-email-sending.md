@@ -4,7 +4,7 @@
 |---|---|
 | **Owner** | John Tyndall |
 | **Last updated** | 2026-12-22 |
-| **Status** | Built and tested in `ARL-ITS-Sandbox` and once in `GIDS-Nimbus`. Not in use by any team. See Section 4 |
+| **Status** | Built and tested in `ARL-ITS-Sandbox`. `GIDS-Nimbus` is onboarded and has sent a test message. No team sends real mail yet. See Section 4 |
 | **Region** | `us-gov-west-1` (AWS GovCloud US-West) |
 | **Sending domain** | `aws.arl.psu.edu` |
 | **Guides** | Admin: `aws/docs/admin-guide/shared-email-sending.md`. User: `aws/docs/user-guide/shared-email-sending.md` |
@@ -132,7 +132,7 @@ Status as of 2026-12-22. "Tested" means a real call against AWS with the result 
 | Unapproved role denied | Tested. Not known whether the identity policy or the SCP did it |
 | `ses:FromAddress` lock | Tested 2026-11-29. A wrong From is denied for `SendEmail` and `SendRawEmail`. A raw message with a different header From was accepted, and the recipient saw the envelope From, so SES replaced the header. Checked in Outlook only |
 | Sender-role StackSet, create, update, delete, from `ARLPSU` | Tested in `ARL-ITS-Sandbox` (2026-11-29) and `GIDS-Nimbus` (2026-12-22) |
-| Sender-role StackSet from `ARL-ITS` (delegated administrator), CLI | Tested 2026-12-22 in `ARL-ITS-Sandbox`: create, deploy (about 11 seconds to `CURRENT`), send as the role, wrong From denied, SSO administrator edit and delete denied, remove, delete. `update-stack-set` from `ARL-ITS` was not run |
+| Sender-role StackSet from `ARL-ITS` (delegated administrator), CLI | Tested 2026-12-22 in `ARL-ITS-Sandbox`: create, deploy (about 11 seconds to `CURRENT`), send as the role, wrong From denied, SSO administrator edit and delete denied, remove, delete. `update-stack-set` from `ARL-ITS` worked for a template change on `GIDS-Nimbus` (2026-12-22). A parameter change was not run |
 | StackSet wizard in the console | **Not walked through yet.** The admin guide steps are written from the CLI test and the console layout |
 | Sandbox rule | Every sending account is in the SES sandbox. It can send only to recipients verified in that account, or to `success@simulator.amazonses.com` |
 | Production access | Not requested |
@@ -141,7 +141,7 @@ Status as of 2026-12-22. "Tested" means a real call against AWS with the result 
 | CloudTrail record of sends | None. CloudTrail does not log `SendEmail`. It does log who assumed a sender role |
 | Sending an attachment | Not tested |
 | Drift detection, per-account parameter overrides, a second account on one StackSet | Not tested |
-| Teams using it | None. `GIDS-Nimbus` has a verified recipient (`jbt8@arl.psu.edu`) and no role |
+| Teams using it | `GIDS-Nimbus` is onboarded (2026-12-22). StackSet `ARL-SES-Sender-Alerts` in `ARL-ITS` deployed the role `ARL-SES-Sender-Alerts` there, sending as `alerts@aws.arl.psu.edu`. Recipient `jbt8@arl.psu.edu` is verified. A test send was accepted. The Quartermaster alert notifier is built but not deployed. The SCP is not attached to Nimbus |
 
 ---
 
@@ -167,7 +167,7 @@ Open items only. Closed ones are listed at the end of the section.
 
 ### Before any real team uses it
 
-1. ~~**Run the ARL-ITS StackSet path** end to end.~~ Done 2026-12-22 from the CLI in `ARL-ITS-Sandbox`. Only the console wizard (item 2) and `update-stack-set` from `ARL-ITS` remain untested.
+1. ~~**Run the ARL-ITS StackSet path** end to end.~~ Done 2026-12-22 from the CLI in `ARL-ITS-Sandbox`. Only the console wizard (item 2) remains untested.
 2. **Walk the StackSet wizard in the console** and fix the admin guide's screen labels.
 3. **Find out what the first teams send and how.** Confirm they can pass the identity ARN. If not, use the SNS and Lambda fallback (Section 2.5). `GIDS-Nimbus` (Quartermaster alerts) is the first candidate.
 4. **Decide the SCP rollout.** Today it is attached to `ARL-ITS-Sandbox` only. The survey that justified rolling it out (Section 7.5) covered one 24-hour window. Attaching it at the root would also hit `ARL-ITS` itself, so decide whether the identity account is exempt. Test a send from a non-approved role and from an approved role after each attach.
@@ -188,7 +188,7 @@ Open items only. Closed ones are listed at the end of the section.
 
 14. Decide whether to delete the test identities `aws@arl.psu.edu` and `jbt8@arl.psu.edu` in `ARL-ITS`, and `jbt8@arl.psu.edu` in `ARL-ITS-Sandbox` and `GIDS-Nimbus`.
 15. ~~Confirm the retest role `stacksets-exec-test` is gone from `ARL-ITS-Sandbox`.~~ Checked 2026-12-22 with `iam list-roles`: only the normal `stacksets-exec-<hash>` role remains.
-16. The StackSet template's `Description` still says to deploy from `arlpsu-govcloud`. Fix it the next time the template changes. Do not change it alone, because it would trigger a StackSet update for no reason.
+16. ~~Fix the StackSet template's `Description`.~~ Done 2026-12-22. New wording approved by John, deployed to `GIDS-Nimbus` with `update-stack-set` from `ARL-ITS`.
 17. Tell ITS that IT-217679 can be resolved.
 18. Confirm what the Kion cloud rule `ARL-Baseline` deploys and whether it relates to `ARL-Guardrails-Global`. Descriptions are identical.
 19. Tell the team that manages workstation certificates that the expired `ARL Root CA` (expired 2023-11-11) is still in the Windows root store on the admin workstation.

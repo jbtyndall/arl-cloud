@@ -1,8 +1,5 @@
 AWSTemplateFormatVersion: "2010-09-09"
-Description: >-
-  Shared Email Sending sender role. Creates ARL-SES-Sender-<SenderName> in a member account, locked to one
-  From address on aws.arl.psu.edu. Deploy as a service-managed StackSet from arlpsu-govcloud.
-  See aws/docs/admin-guide/shared-email-sending.md.
+Description: Enables SES email sending from one approved address. Managed by ARL ITS.
 
 Parameters:
   SenderName:
@@ -21,7 +18,7 @@ Resources:
     Type: AWS::IAM::Role
     Properties:
       RoleName: !Sub "ARL-SES-Sender-${SenderName}"
-      Description: Shared Email Sending. Send as the locked From address through the ARL-ITS SES identity.
+      Description: !Sub "Enables SES email sending from ${FromAddress}. Managed by ARL ITS."
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:

@@ -265,3 +265,18 @@ StackSet from `ARL-ITS` as delegated administrator, 2026-12-22, ARL-ITS-Sandbox.
 ```
 
 Denied attempts changed nothing. At 15:57 the SSO administrator's `PutRolePolicy` and `DeleteRole` on `ARL-SES-Sender-Alerts` were denied (`AccessDenied`). At 15:57:49 a send from `other@aws.arl.psu.edu` as the role was denied (`AccessDeniedException`). Afterward `list-roles` in ARL-ITS-Sandbox showed no `ARL-SES-*` role, and no ACTIVE StackSets exist in the delegated administrator view. The message delivery to the inbox was not checked.
+
+GIDS-Nimbus (663684808208) onboarded, 2026-12-22. Created and deployed from `ARL-ITS` with `arl-its-govcloud` and `--call-as DELEGATED_ADMIN`. This stays deployed. The SCP is not attached to Nimbus. Times are UTC:
+
+```
+[2026-12-22 16:00:50] [INFO]  Created a StackSet. StackSet=ARL-SES-Sender-Alerts StackSetId=7a7a85f5-af2c-4c2f-88bf-5520e3616994 Changes=StackSet: (none) -> ARL-SES-Sender-Alerts (SenderName=Alerts FromAddress=alerts@aws.arl.psu.edu, SERVICE_MANAGED, auto-deployment off) PerformedBy=jh.jbt8@arl.psu.edu Account=890884507059
+[2026-12-22 16:00:53] [INFO]  Created a stack instance. StackSet=ARL-SES-Sender-Alerts OperationId=0bb2159a-125f-4fb1-b3cb-d335dd89627e Targets=OU r-tgcj, Intersection, account 663684808208 Region=us-gov-west-1 Changes=Role: (none) -> ARL-SES-Sender-Alerts (CURRENT, created 16:01:03) PerformedBy=jh.jbt8@arl.psu.edu
+[2026-12-22 16:01:46] [INFO]  Send: SES accepted a message from ARL-SES-Sender-Alerts in GIDS-Nimbus through the ARL-ITS identity. From=alerts@aws.arl.psu.edu To=jbt8@arl.psu.edu MessageId=010a01a29e7ccb2b-b7f277dc-2bbd-470d-8609-641f845dfd8f-000000 Session=nimbus-onboard-test
+```
+
+Description wording update, 2026-12-22, GIDS-Nimbus. John approved the new text. The template `Description` is now "Enables SES email sending from one approved address. Managed by ARL ITS." The role `Description` is now "Enables SES email sending from ${FromAddress}. Managed by ARL ITS." Run from `ARL-ITS` with `update-stack-set`. This is the first `update-stack-set` from `ARL-ITS`:
+
+```
+[2026-12-22 16:09:55] [INFO]  Updated a StackSet. StackSet=ARL-SES-Sender-Alerts OperationId=87d9ad6e-21d6-4d4e-a3c5-00ca2fe43f26 Changes=Template Description: "Shared Email Sending sender role. Creates ARL-SES-Sender-<SenderName> ... Deploy as a service-managed StackSet from arlpsu-govcloud. See aws/docs/admin-guide/shared-email-sending.md." -> "Enables SES email sending from one approved address. Managed by ARL ITS."; Role Description: "Shared Email Sending. Send as the locked From address through the ARL-ITS SES identity." -> "Enables SES email sending from alerts@aws.arl.psu.edu. Managed by ARL ITS." Target=GIDS-Nimbus (663684808208) SUCCEEDED, instance CURRENT, stack UPDATE_COMPLETE PerformedBy=jh.jbt8@arl.psu.edu
+[2026-12-22 16:10:35] [INFO]  Send: SES accepted a message from ARL-SES-Sender-Alerts in GIDS-Nimbus through the ARL-ITS identity. From=alerts@aws.arl.psu.edu To=jbt8@arl.psu.edu MessageId=010a01a29e84de6a-96ce8d1c-d3a6-46d9-94fd-2db4a87ec74e-000000 Session=nimbus-update-test
+```
