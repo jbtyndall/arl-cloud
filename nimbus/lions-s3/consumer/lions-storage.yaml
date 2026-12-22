@@ -1,27 +1,24 @@
 AWSTemplateFormatVersion: "2010-09-09"
-Description: >-
-  Landing bucket for the LIONS delivery in the Nimbus account (us-gov-west-1). The bucket holds the files the
-  consumer copies from LIONS. It has its own stack so it survives changes to, or removal of, the consumer stack.
-  Deploy this stack first. See nimbus/lions-s3/README.md.
+Description: LIONS landing bucket
 
 Parameters:
   LandingBucketName:
     Type: String
     AllowedPattern: "^[a-z0-9][a-z0-9-]*-[0-9]{12}-us-gov-(west|east)-1-an$"
-    Description: Name of the landing bucket. It is created in the account regional namespace, so it must end with -<account ID>-<Region>-an.
+    Description: Name of the landing bucket
   LandingBucketVersioning:
     Type: String
     Default: Enabled
     AllowedValues: [Enabled, Suspended]
-    Description: Enabled keeps every version when LIONS rewrites a file. Suspended stops versioning.
+    Description: Enabled keeps every version. Suspended stops versioning
   LandingBucketKmsKeyArn:
     Type: String
     Default: ""
-    Description: KMS key ARN for the landing bucket. Leave empty to use S3-managed encryption (SSE-S3). Use the same value in the consumer stack.
+    Description: KMS key of the landing bucket (leave blank for S3-managed encryption)
   AccessLogBucketName:
     Type: String
     Default: arl-local-s3-access-logs-663684808208-us-gov-west-1
-    Description: Bucket that receives S3 access logs for the landing bucket. It must be in this Region. Leave empty to turn access logging off.
+    Description: Bucket for the landing bucket access logs (leave blank to turn logging off)
 
 Conditions:
   UseKms: !Not [!Equals [!Ref LandingBucketKmsKeyArn, ""]]
@@ -77,8 +74,8 @@ Resources:
 
 Outputs:
   LandingBucketName:
-    Description: Bucket that receives the files. Use this name in the consumer stack.
+    Description: LIONS landing bucket
     Value: !Ref LandingBucket
   LandingBucketArn:
-    Description: ARN of the landing bucket.
+    Description: LIONS landing bucket ARN
     Value: !GetAtt LandingBucket.Arn

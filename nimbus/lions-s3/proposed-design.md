@@ -2,7 +2,7 @@
 
 Last updated: 2026-12-22
 
-Status: built and tested locally (66 tests pass). Not deployed. The design now uses two stacks (storage and consumer), JSON log lines, and a CloudWatch dashboard. The NETM egress rule (IT-235152) is approved. The Nimbus SES sender role exists. The packaging bucket exists. All template inputs are decided. The first deploy is next.
+Status: both stacks are deployed (2026-12-22): `lions-storage` and `lions-consumer`. 66 tests pass. The schedule is off (`ConsumerScheduleState=DISABLED`). The LIONS key is saved in the secret. The first consumer run has not happened. The NETM egress rule (IT-235152) is approved.
 
 ![Architecture](lions-s3-consumer.png)
 
@@ -29,14 +29,14 @@ The Lambda deletes a message from the queue only after the file is saved. If any
 
 Two CloudFormation stacks in the Nimbus account (663684808208, `us-gov-west-1`). The storage stack is separate because the landing bucket holds the data and must outlive the consumer. This matches the other storage stacks in the account (for example `xmera-satr-geoserver-storage`). Deploy the storage stack first.
 
-### Storage stack (`lions-storage.yaml`, stack `nimbus-lions-storage`)
+### Storage stack (`lions-storage.yaml`, stack `lions-storage`)
 
 | Resource | Type | Detail |
 |---|---|---|
 | `LandingBucket` | S3 bucket | Name from `LandingBucketName`. Account regional namespace. Versioning on. SSE-S3 or KMS. Block Public Access on. Access logging on. `Retain` on delete. No lifecycle rules |
 | `LandingBucketPolicy` | Bucket policy | Denies requests that do not use TLS |
 
-### Consumer stack (`lions-consumer.yaml`, stack `nimbus-lions-consumer`)
+### Consumer stack (`lions-consumer.yaml`, stack `lions-consumer`)
 
 The names below use the default `ResourcePrefix` (`lions`).
 
@@ -71,36 +71,35 @@ Every value an operator may change is a parameter. No change needs a code change
 | Parameter | Default | Meaning |
 |---|---|---|
 | `ResourcePrefix` | `lions` | Prefix for resource names |
+| `LogRetentionDays` | `365` | Retention for both log groups |
+| `PermissionsBoundaryArn` | empty | Boundary for both Lambda roles. Empty means none |
 | `SourceQueueUrl` | `https://sqs.us-east-1.amazonaws.com/917675236642/lions-object-events` | LIONS queue |
-| `SourceBucketName` | `lions-917675236642-us-east-1-an` | LIONS delivery bucket |
+| `SourceBucketName` | `lions-917675236642-us-east-1-an` | LIONS source bucket |
 | `SourceRegion` | `us-east-1` | Region of the LIONS queue and bucket |
-| `SourceSecretName` | `lions/consumer` | Secret that holds the LIONS access key |
+| `SourceSecretName` | `lions/consumer` | Secret that holds the LIONS access key. The stack creates it empty |
 | `SourceDeadLetterReceiveLimit` | `5` | Times LIONS offers a message before its dead-letter queue takes it. LIONS sets it. The consumer warns one try before the limit, and the emails quote it |
 | `SourceRetentionDays` | `7` | Days LIONS keeps old file versions. LIONS sets it. The old-messages email quotes it |
-| `EmailTimeZone` | `America/New_York` | Time zone for the times in the alert emails |
-| `VpcId` | none | VPC for the consumer (`vpc-0660f5cd346717899`) |
-| `SubnetIds` | none | Subnets for the consumer (all three: 1a, 1b, and 1c) |
 | `LandingBucketName` | none | Landing bucket name. The storage stack creates it. Use the same value in both stacks |
-| `LandingBucketKmsKeyArn` | empty | KMS key the landing bucket uses. Must match the storage stack. Empty means SSE-S3 |
-| `ScheduleExpression` | `rate(5 minutes)` | How often the consumer runs |
-| `ScheduleState` | `ENABLED` | `DISABLED` pauses the consumer |
-| `MaxConcurrentRuns` | `3` | Most runs at the same time (1 to 10) |
-| `WorkerThreads` | `5` | Files copied in parallel in one run (1 to 10) |
-| `LambdaMemoryMb` | `1024` | Consumer memory |
-| `LambdaTimeoutSeconds` | `900` | Consumer time limit (60 to 900) |
-| `LogRetentionDays` | `365` | Retention for both log groups |
-| `AlertToAddress` | none | Alert recipients, separated by commas. Must be verified in SES while the account is in the sandbox |
-| `AlertFromAddress` | `alerts@aws.arl.psu.edu` | Sender. Must be in `aws.arl.psu.edu` |
-| `SesSenderRoleName` | `ARL-SES-Sender-Alerts` | Role the notifier assumes |
-| `SesIdentityArn` | `arn:aws-us-gov:ses:us-gov-west-1:890884507059:identity/aws.arl.psu.edu` | Shared SES identity in ARL-ITS |
-| `SubjectPrefix` | `LIONS` | Text before the colon in each subject |
-| `FailureSubject` | `A file could not be copied` | Subject of the failures alert |
-| `OldMessagesSubject` | `Files are waiting too long to be copied` | Subject of the old-messages alert |
-| `StalledSubject` | `No files have been copied for {hours} hours` | Subject of the stalled alert |
-| `MessageAgeAlarmHours` | `120` | Old-messages alarm limit |
-| `StalledAlarmHours` | `6` | Stalled alarm window (1 to 24) |
-| `FailureAlarmQuietPeriods` | `12` | 5-minute periods with no failure before the failures alarm clears (12 is one hour) |
-| `PermissionsBoundaryArn` | empty | Boundary for both Lambda roles. Empty means none |
+| `LandingBucketKmsKeyArn` | empty | KMS key of the landing bucket. Must match the storage stack. Empty means SSE-S3 |
+| `NetworkVpcId` | none | VPC for the consumer (`vpc-0660f5cd346717899`) |
+| `NetworkSubnetIds` | none | Subnets for the consumer (all three: 1a, 1b, and 1c) |
+| `ConsumerScheduleExpression` | `rate(5 minutes)` | How often the consumer runs |
+| `ConsumerScheduleState` | `ENABLED` | `DISABLED` pauses the consumer |
+| `ConsumerMaxConcurrentRuns` | `3` | Most runs at the same time (1 to 10) |
+| `ConsumerWorkerThreads` | `5` | Files copied in parallel in one run (1 to 10) |
+| `ConsumerMemoryMb` | `1024` | Consumer memory |
+| `ConsumerTimeoutSeconds` | `900` | Consumer time limit (60 to 900) |
+| `AlertsToAddress` | none | Alert recipients, separated by commas. Must be verified in SES while the account is in the sandbox |
+| `AlertsSubjectPrefix` | `LIONS` | Text before the colon in each subject |
+| `AlertsFailureSubject` | `A file could not be copied` | Subject of the failures alert |
+| `AlertsOldMessagesSubject` | `Files are waiting too long to be copied` | Subject of the old-messages alert |
+| `AlertsStalledSubject` | `No files have been copied for {hours} hours` | Subject of the stalled alert |
+| `AlertsTimeZone` | `America/New_York` | Time zone for the times in the alert emails |
+| `AlertsMessageAgeHours` | `120` | Old-messages alarm limit |
+| `AlertsStalledHours` | `6` | Stalled alarm window (1 to 24) |
+| `AlertsFailureQuietPeriods` | `12` | 5-minute periods with no failure before the failures alarm clears (12 is one hour) |
+
+The sender address (`alerts@aws.arl.psu.edu`), the sender role (`ARL-SES-Sender-Alerts`), and the shared SES identity in ARL-ITS are fixed in the template. They are not parameters, because they cannot change. The console groups the parameters under the headings General, LIONS source, Landing bucket, Network, Consumer, and Alerts.
 
 ### Storage stack
 
@@ -115,9 +114,9 @@ Every value an operator may change is a parameter. No change needs a code change
 
 | Alarm | Fires when |
 |---|---|
-| `lions-failures` | A file fails to copy, or a whole run fails, in one 5-minute period. It clears after `FailureAlarmQuietPeriods` periods with no failure |
-| `lions-old-messages` | The oldest message the consumer received is older than `MessageAgeAlarmHours` |
-| `lions-stalled` | The queue has messages and no file was saved for `StalledAlarmHours` hours in a row, or the consumer did not run |
+| `lions-failures` | A file fails to copy, or a whole run fails, in one 5-minute period. It clears after `AlertsFailureQuietPeriods` periods with no failure |
+| `lions-old-messages` | The oldest message the consumer received is older than `AlertsMessageAgeHours` |
+| `lions-stalled` | The queue has messages and no file was saved for `AlertsStalledHours` hours in a row, or the consumer did not run |
 
 Each alarm also sends a second email when it clears.
 
@@ -188,13 +187,14 @@ Each alarm also sends a second email when it clears.
 ## Not yet verified
 
 - The firewall path from the Nimbus VPC. The 2026-12-18 test from the sandbox VPC was reset by the firewall (see `poc-results.md`). The rule is approved and in place (confirmed by John, 2026-12-22).
-- The first deploy. The Lambda, alarms, metric math, and dashboard have never run in AWS. The dashboard JSON parses, but CloudWatch has not accepted it. The `account-regional` bucket setting in the template is not yet deployed.
+- Verified 2026-12-22: both stacks deploy. The `account-regional` bucket setting works. Python 3.14 is accepted for both functions. CloudWatch accepted the dashboard and the three alarms. Both notifier filter patterns work in `aws logs test-metric-filter` on hand-written sample lines.
+- Not verified: the alarm metric math and the dashboard with real data.
 - Uploading a streamed file to the landing bucket with the real boto3 client. The unit tests use fake clients. The source-side calls were tested against the real LIONS bucket.
 - The Secrets Manager and S3 endpoints in the Nimbus VPC. Read on 2026-12-22: the Secrets Manager endpoint security group allows TCP 443 from `10.251.81.0/24` and `10.251.84.0/24`. That covers all three consumer subnets. A real call has not been made.
 - A real alert email from the stack. The sender role trusts the whole Nimbus account, so the notifier can assume it. No email has been sent from the stack.
-- The new libraries (Powertools, Jinja2, and tzdata). The install commands are in `README.md`, "Deploy". They built a Linux package set on 2026-12-22 on a workstation. Nobody has run the packaged code in Lambda. Nobody has checked that Powertools works on Python 3.14 in GovCloud.
+- The new libraries (Powertools, Jinja2, and tzdata). The install commands are in `README.md`, "Deploy". They built a Linux package set on 2026-12-22 on a workstation, and the zips (2.4 MB and 3.2 MB) deployed. Nobody has run the packaged code in Lambda. Nobody has checked that Powertools imports and works on Python 3.14 in GovCloud.
 - The metrics now carry the dimension `service`, because Powertools adds it. The alarms and dashboard use it. They have never run in AWS.
-- The first deploy must use `ScheduleState=DISABLED`. The stack creates the secret empty. An enabled schedule would fail every run until the secret is set.
+- The first deploy must use `ConsumerScheduleState=DISABLED`. The stack creates the secret empty. An enabled schedule would fail every run until the secret is set.
 
 ## History
 

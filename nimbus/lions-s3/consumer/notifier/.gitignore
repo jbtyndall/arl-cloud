@@ -1,6 +1,7 @@
 *
 !.gitignore
 !*.py
+typing_extensions.py
 !requirements.txt
 !templates/
 !templates/*

@@ -2,7 +2,7 @@
 
 Last updated: 2026-12-22
 
-Status: built and tested locally. Not deployed yet.
+Status: both stacks are deployed (2026-12-22) with the schedule off. The LIONS key is saved. The first consumer run has not happened.
 
 This document is for the Nimbus team. It explains what the solution does, how to run it, and what it costs. Design history and decisions are in `proposed-design.md`.
 
@@ -37,8 +37,8 @@ Two CloudFormation stacks in the Nimbus account (663684808208, `us-gov-west-1`).
 
 | Stack | Template | What it creates |
 |---|---|---|
-| `nimbus-lions-storage` | `consumer/lions-storage.yaml` | The landing bucket and its policy |
-| `nimbus-lions-consumer` | `consumer/lions-consumer.yaml` | The consumer, the notifier, the schedule, the secret, the alarms, and the dashboard |
+| `lions-storage` | `consumer/lions-storage.yaml` | The landing bucket and its policy |
+| `lions-consumer` | `consumer/lions-consumer.yaml` | The consumer, the notifier, the schedule, the secret, the alarms, and the dashboard |
 
 The landing bucket has its own stack on purpose. The bucket holds your data. It stays if you delete the consumer stack.
 
@@ -161,11 +161,11 @@ A pause longer than 6 hours sends a `lions-stalled` email. This is expected. The
 
 ### Change the alert recipients
 
-Run the consumer deploy command again with a new `AlertToAddress`. Separate addresses with commas. While the account is in the SES sandbox, each address must be a verified SES identity in this account. To verify one: open SES, choose **Identities**, **Create identity**, **Email address**, then choose the link in the email AWS sends.
+Run the consumer deploy command again with a new `AlertsToAddress`. Separate addresses with commas. While the account is in the SES sandbox, each address must be a verified SES identity in this account. To verify one: open SES, choose **Identities**, **Create identity**, **Email address**, then choose the link in the email AWS sends.
 
 ### Change the subnets
 
-The consumer runs in these subnets, set by the parameter `SubnetIds`:
+The consumer runs in these subnets, set by the parameter `NetworkSubnetIds`:
 
 | Subnet | Range | Zone |
 |---|---|---|
@@ -173,7 +173,7 @@ The consumer runs in these subnets, set by the parameter `SubnetIds`:
 | `subnet-0c372148b9a502c63` | `10.251.81.128/25` | 1b |
 | `subnet-0f563198031fa7f8e` | `10.251.84.0/25` | 1c |
 
-The firewall rule allows only `10.251.81.0/24` and `10.251.84.0/24`. Ask NETM to allow any other range first. Then run the consumer deploy command again with the new `SubnetIds`.
+The firewall rule allows only `10.251.81.0/24` and `10.251.84.0/24`. Ask NETM to allow any other range first. Then run the consumer deploy command again with the new `NetworkSubnetIds`.
 
 ### Turn versioning on or off
 
@@ -186,7 +186,7 @@ Run all commands from the root of the `arl-cloud` repository. Replace `<profile>
 1. Deploy the storage stack.
 
 ```
-aws cloudformation deploy --profile <profile> --region us-gov-west-1 --stack-name nimbus-lions-storage --template-file nimbus/lions-s3/consumer/lions-storage.yaml --parameter-overrides LandingBucketName=lions-landing-663684808208-us-gov-west-1-an --tags Project=LIONS Owner=pgs16 "Purpose=LIONS file delivery to Nimbus" CreatedBy=jbt8
+aws cloudformation deploy --profile <profile> --region us-gov-west-1 --stack-name lions-storage --template-file nimbus/lions-s3/consumer/lions-storage.yaml --parameter-overrides LandingBucketName=lions-landing-663684808208-us-gov-west-1-an --tags Project=LIONS Owner=pgs16 "Purpose=LIONS file delivery to Nimbus" CreatedBy=jbt8
 ```
 
 2. Install the libraries the consumer needs. This downloads them from the ARL Artifactory copy of PyPI and puts them in the `lambda` folder. Git ignores them. The Nimbus VPC is not involved, and the deployed functions download nothing.
@@ -207,14 +207,14 @@ python -m pip install --requirement nimbus/lions-s3/consumer/notifier/requiremen
 aws cloudformation package --profile <profile> --region us-gov-west-1 --template-file nimbus/lions-s3/consumer/lions-consumer.yaml --s3-bucket lions-packaging-663684808208-us-gov-west-1-an --s3-prefix lions-consumer --output-template-file nimbus/lions-s3/consumer/packaged.yaml
 ```
 
-5. Deploy the consumer stack. The first time, keep `ScheduleState=DISABLED`. The secret is empty until you set it.
+5. Deploy the consumer stack. The first time, keep `ConsumerScheduleState=DISABLED`. The secret is empty until you set it.
 
 ```
-aws cloudformation deploy --profile <profile> --region us-gov-west-1 --stack-name nimbus-lions-consumer --template-file nimbus/lions-s3/consumer/packaged.yaml --capabilities CAPABILITY_IAM --parameter-overrides VpcId=vpc-0660f5cd346717899 SubnetIds=subnet-0f563198031fa7f8e,subnet-07d8abc9b9777c2d0,subnet-0c372148b9a502c63 LandingBucketName=lions-landing-663684808208-us-gov-west-1-an AlertToAddress=jbt8@arl.psu.edu ScheduleState=DISABLED --tags Project=LIONS Owner=pgs16 "Purpose=LIONS file delivery to Nimbus" CreatedBy=jbt8
+aws cloudformation deploy --profile <profile> --region us-gov-west-1 --stack-name lions-consumer --template-file nimbus/lions-s3/consumer/packaged.yaml --capabilities CAPABILITY_IAM --parameter-overrides NetworkVpcId=vpc-0660f5cd346717899 NetworkSubnetIds=subnet-0f563198031fa7f8e,subnet-07d8abc9b9777c2d0,subnet-0c372148b9a502c63 LandingBucketName=lions-landing-663684808208-us-gov-west-1-an AlertsToAddress=jbt8@arl.psu.edu ConsumerScheduleState=DISABLED --tags Project=LIONS Owner=pgs16 "Purpose=LIONS file delivery to Nimbus" CreatedBy=jbt8
 ```
 
 6. Set the LIONS key. See "Set the LIONS key (first time)".
-7. Run step 5 again without `ScheduleState=DISABLED`. The schedule turns on.
+7. Run step 5 again without `ConsumerScheduleState=DISABLED`. The schedule turns on.
 
 Requirements: the role `ARL-SES-Sender-Alerts` must exist in the account. It does. The deploy needs permission to create IAM roles, because the stack creates two.
 
@@ -288,8 +288,8 @@ Each month after the backfill also costs about $1 for S3 requests and $0.40 to $
 ## Remove
 
 1. Ask LIONS to delete the IAM user `lions-consumer`.
-2. Delete the stack `nimbus-lions-consumer`. This removes the consumer, the schedule, the alarms, and the secret.
-3. Delete the stack `nimbus-lions-storage` only if you no longer need the files. The bucket has `DeletionPolicy: Retain`, so you must also empty and delete the bucket by hand.
+2. Delete the stack `lions-consumer`. This removes the consumer, the schedule, the alarms, and the secret.
+3. Delete the stack `lions-storage` only if you no longer need the files. The bucket has `DeletionPolicy: Retain`, so you must also empty and delete the bucket by hand.
 4. Remove the `lions-consumer` profile from any workstation.
 
 ## Open items
