@@ -51,7 +51,7 @@ There is no per-message send log. See [Who sent a message](#who-sent-a-message).
 Three things limit what a sender can do:
 
 - **The role is locked to one From address.** The role's policy uses the `ses:FromAddress` condition, so a send with any other From address is denied.
-- **The SCP `ARL-Deny-SES-Send-Except-Approved`** (p-iyjam8nn) blocks SES sending from any other role in the account. It is attached to ARL-ITS-Sandbox only.
+- **The SCP `ARL-Deny-SES-Send-Except-Approved`** (p-iyjam8nn) blocks SES sending from any other role in the account. It is attached to ARL-ITS-Sandbox and GIDS-Nimbus.
 - **The SCP `ARL-Guardrails-Global`** (p-fk8c2yj2, attached at the organization root) stops account administrators from editing or deleting `ARL-*` roles. A sender role cannot be loosened by someone in the sending account.
 
 The domain has no MX record, so replies bounce. Alerts should leave Reply-To blank and say the address is not monitored. DMARC policy is `p=none`.
@@ -152,6 +152,8 @@ To test without a real mailbox, send to `success@simulator.amazonses.com`.
 Send the requester the user guide (`../user-guide/shared-email-sending.md`) and tell them the role name. If you want to test the send yourself, the CLI command is in the Advanced section.
 
 ### Step 6: Attach the SCP (optional)
+
+Only the `arlpsu-govcloud` management account can attach an SCP. `ARL-ITS` cannot. An attach from `ARL-ITS` was denied on 2026-12-22 (`AccessDeniedException`).
 
 Attach `ARL-Deny-SES-Send-Except-Approved` only after the sender role exists. If you attach it first, the account's workloads lose SES. Test in a sandbox account before any real one.
 
@@ -269,6 +271,10 @@ aws cloudformation delete-stack-set --stack-set-name ARL-SES-Sender-Alerts --cal
 
 ### Attach or detach the SCP
 
+Run these as a user who can write in `arlpsu-govcloud`. The SSO profile `arlpsu-govcloud` works for reads. Cloud Architect only: on 2026-12-22 the attach to GIDS-Nimbus ran as `CT-GlobalAdmin` in `arlpsu-govcloud`, with a temporary key from the Kion API (`kion/docs/kion-api.md`), and the key stayed in environment variables.
+
+After an attach or detach, re-export the target list to `aws/govcloud/scps/ARL-Deny-SES-Send-Except-Approved.targets.json`, and check it with a send. An SSO administrator send in the account must fail. A send as the sender role must work.
+
 ```
 aws organizations attach-policy --policy-id p-iyjam8nn --target-id <ACCOUNT_ID> --profile arlpsu-govcloud --region us-gov-west-1
 aws organizations detach-policy --policy-id p-iyjam8nn --target-id <ACCOUNT_ID> --profile arlpsu-govcloud --region us-gov-west-1
@@ -346,7 +352,7 @@ Remove `-WhatIf` and answer the prompt to run it. A role created this way is not
 | Per-message send log | Built, tested, dropped, and removed from AWS 2026-11-30. A send that names a configuration set logs, and a send that does not is not logged (two tests). Nothing can force the set. See `../../govcloud/docs/ses-send-log-options.md` |
 | Bounce and complaint alarms | Not built. They would need a configuration set on every send, the same limit as the log |
 | CloudTrail confirmation of sends | CloudTrail does not log `SendEmail` (event history only) |
-| Attached SCP scope | ARL-ITS-Sandbox only |
+| Attached SCP scope | ARL-ITS-Sandbox and GIDS-Nimbus |
 
 Until production access is sorted out, a sending account can send only to recipients verified in that account, or to `success@simulator.amazonses.com`.
 

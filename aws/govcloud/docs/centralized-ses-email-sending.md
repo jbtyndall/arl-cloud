@@ -90,7 +90,7 @@ One StackSet makes one sender: one name, one From address. A second From address
 |---|---|---|---|
 | Role policy with `ses:FromAddress` lock | Sending account, created by the StackSet | A role sending as any address other than its own | Per deployed role. Tested |
 | Identity policy `AllowApprovedSenderRoles` | `aws.arl.psu.edu` in `ARL-ITS` | Anyone outside the organization, and any role not named `ARL-SES-Sender-*` | Yes |
-| SCP `ARL-Deny-SES-Send-Except-Approved` (p-iyjam8nn) | `ARLPSU`, attached to accounts | A role not named `ARL-SES-Sender-*` sending through SES from that account at all, such as one using its own SES identity | `ARL-ITS-Sandbox` only |
+| SCP `ARL-Deny-SES-Send-Except-Approved` (p-iyjam8nn) | `ARLPSU`, attached to accounts | A role not named `ARL-SES-Sender-*` sending through SES from that account at all, such as one using its own SES identity | `ARL-ITS-Sandbox` and `GIDS-Nimbus` |
 | SCP `ARL-Guardrails-Global` (p-fk8c2yj2), statement `ProtectRoles` | `ARLPSU`, attached at the organization root | Editing or deleting `ARL-*` roles, so a sender role cannot be loosened from inside its account | Yes, all accounts |
 
 The identity policy and the SCP overlap for the sender role itself. The SCP's extra value is blocking SES sends that never touch our identity, such as an account sending as its own verified address. It is not attached beyond the sandbox yet (Section 6, item 4).
@@ -126,7 +126,7 @@ Status as of 2026-12-22. "Tested" means a real call against AWS with the result 
 | Domain verification, DKIM, MAIL FROM | Done and `SUCCESS` (2026-11-29) |
 | SPF, DKIM, DMARC on a delivered message | Tested, evidence in `aws/govcloud/ses/evidence/2026-11-29/test-email-headers.md` |
 | Identity policy | Applied 2026-11-23 |
-| SCP `ARL-Deny-SES-Send-Except-Approved` | Created 2026-11-23, attached to `ARL-ITS-Sandbox` only |
+| SCP `ARL-Deny-SES-Send-Except-Approved` | Created 2026-11-23. Attached to `ARL-ITS-Sandbox` and, since 2026-12-22, `GIDS-Nimbus` |
 | `ProtectRoles` bypass through `stacksets-exec-*` | Fixed at the organization root 2026-11-29. Details in `guardrails-stacksets-exec-fix.md` |
 | Cross-account send, approved role | Tested from `ARL-ITS-Sandbox` and from `GIDS-Nimbus` |
 | Unapproved role denied | Tested. Not known whether the identity policy or the SCP did it |
@@ -141,7 +141,7 @@ Status as of 2026-12-22. "Tested" means a real call against AWS with the result 
 | CloudTrail record of sends | None. CloudTrail does not log `SendEmail`. It does log who assumed a sender role |
 | Sending an attachment | Not tested |
 | Drift detection, per-account parameter overrides, a second account on one StackSet | Not tested |
-| Teams using it | `GIDS-Nimbus` is onboarded (2026-12-22). StackSet `ARL-SES-Sender-Alerts` in `ARL-ITS` deployed the role `ARL-SES-Sender-Alerts` there, sending as `alerts@aws.arl.psu.edu`. Recipient `jbt8@arl.psu.edu` is verified. A test send was accepted. The Quartermaster alert notifier is built but not deployed. The SCP is not attached to Nimbus |
+| Teams using it | `GIDS-Nimbus` is onboarded (2026-12-22). StackSet `ARL-SES-Sender-Alerts` in `ARL-ITS` deployed the role `ARL-SES-Sender-Alerts` there, sending as `alerts@aws.arl.psu.edu`. Recipient `jbt8@arl.psu.edu` is verified. A test send was accepted. The Quartermaster alert notifier is built but not deployed. The SCP is attached to Nimbus (2026-12-22): an SSO administrator send is denied, and the role's send is accepted |
 
 ---
 
@@ -153,7 +153,7 @@ Status as of 2026-12-22. "Tested" means a real call against AWS with the result 
 | 2 | 2026-11-23 | Sender roles are named `ARL-SES-Sender-<name>` | One naming pattern that the identity policy, the SCP, and `ProtectRoles` can all match |
 | 3 | 2026-11-29 | Each role is locked to one From address with `ses:FromAddress` | The domain identity covers every local part, so without the lock any sender could use any address at the domain |
 | 4 | 2026-11-29 | Sender roles come from a service-managed StackSet, not by hand | `ProtectRoles` blocks hand-built `ARL-*` roles from an SSO login, and the StackSet-owned role cannot be edited from the sending account |
-| 5 | 2026-12-22 | The StackSet is created and run from `ARL-ITS`, not `ARLPSU` | Fewer people need `ARLPSU` access. The identity and its policy already live in `ARL-ITS`, which is already the delegated StackSets administrator. AWS still stores the StackSet in `ARLPSU` and runs it from there. A delegated administrator can deploy to any account in the organization, and `ARLPSU` cannot restrict it. Only `ARLPSU` can attach an SCP |
+| 5 | 2026-12-22 | The StackSet is created and run from `ARL-ITS`, not `ARLPSU` | Fewer people need `ARLPSU` access. The identity and its policy already live in `ARL-ITS`, which is already the delegated StackSets administrator. AWS still stores the StackSet in `ARLPSU` and runs it from there. A delegated administrator can deploy to any account in the organization, and `ARLPSU` cannot restrict it. Only `ARLPSU` can attach an SCP (confirmed 2026-12-22: an attach from `ARL-ITS` was denied) |
 | 6 | 2026-11-23 | The SCP lives in AWS Organizations, not Kion | The existing guardrails live there and Kion's SCP page is empty. Export it to `aws/govcloud/scps/` after every change |
 | 7 | 2026-11-30 | No per-message send log and no bounce alarms | CloudTrail does not record sends. SES cannot force a sender to name a configuration set, so a log that depends on it would be empty. Options if we ever need one: require every sender to name the set, or route sends through a Lambda. Research in `ses-send-log-options.md` |
 | 8 | 2026-11-29 | The sender role policy uses `Resource: "*"` | SES also authorizes the recipient identity in the sending account, so a policy limited to the central identity ARN fails. The identity policy and the SCP limit who may send, and the From lock limits what |
@@ -170,7 +170,7 @@ Open items only. Closed ones are listed at the end of the section.
 1. ~~**Run the ARL-ITS StackSet path** end to end.~~ Done 2026-12-22 from the CLI in `ARL-ITS-Sandbox`. Only the console wizard (item 2) remains untested.
 2. **Walk the StackSet wizard in the console** and fix the admin guide's screen labels.
 3. **Find out what the first teams send and how.** Confirm they can pass the identity ARN. If not, use the SNS and Lambda fallback (Section 2.5). `GIDS-Nimbus` (Quartermaster alerts) is the first candidate.
-4. **Decide the SCP rollout.** Today it is attached to `ARL-ITS-Sandbox` only. The survey that justified rolling it out (Section 7.5) covered one 24-hour window. Attaching it at the root would also hit `ARL-ITS` itself, so decide whether the identity account is exempt. Test a send from a non-approved role and from an approved role after each attach.
+4. **Decide the SCP rollout.** Today it is attached to `ARL-ITS-Sandbox` and `GIDS-Nimbus`. The survey that justified rolling it out (Section 7.5) covered one 24-hour window. Attaching it at the root would also hit `ARL-ITS` itself, so decide whether the identity account is exempt. Test a send from a non-approved role and from an approved role after each attach.
 5. **Production access.** Every sending account is in the sandbox and the recipient check runs in the sending account. Work out how GovCloud production access is requested, and whether it can be done per account at scale.
 
 ### Should do
@@ -182,7 +182,7 @@ Open items only. Closed ones are listed at the end of the section.
 10. **Verify two SES documentation claims** before telling Cybersecurity: that CloudTrail does not record `SendEmail`, and the GovCloud inbound limits.
 11. **Org-wide CloudTrail.** The trail is account-level (`IsOrganizationTrail: false`) and its log files are not KMS-encrypted. Confirm with the log archive team that member accounts also deliver to the central bucket.
 12. **The management account is not covered by the SCP.** Confirm nobody sends from it.
-13. **Why can `ARL-ITS` read the organization's SCPs?** On 2026-11-23 `describe-policy` and `list-targets-for-policy` worked from `ARL-ITS`, and the console showed Edit, Delete, and Attach buttons. No delegation policy exists. Whether it can change SCPs is untested, and must not be tested by changing one. Find out before Cybersecurity asks who can edit the guardrails.
+13. **Why can `ARL-ITS` read the organization's SCPs?** On 2026-11-23 `describe-policy` and `list-targets-for-policy` worked from `ARL-ITS`, and the console showed Edit, Delete, and Attach buttons. No delegation policy exists. Tested 2026-12-22: `attach-policy` from `ARL-ITS` was denied (`AccessDeniedException`), so it cannot attach an SCP. `ARL-ITS` can still read them, and nobody knows why. Detach, edit, and delete were not tested. Find out before Cybersecurity asks who can edit the guardrails.
 
 ### Cleanup and housekeeping
 
@@ -238,7 +238,7 @@ aws sesv2 delete-email-identity-policy --email-identity aws.arl.psu.edu --policy
 ### 7.2 Service control policy
 Created 2026-11-23 15:45 UTC in the management account as a separate policy, `ARL-Deny-SES-Send-Except-Approved` (policy ID `p-iyjam8nn`), so it is easy to find, explain, and roll back. The file is `aws/govcloud/ses/scp-deny-ses-send-except-approved.json`, and an export of what AWS stores is in `aws/govcloud/scps/`.
 
-**Current attachment: `ARL-ITS-Sandbox` only.** It is not attached to Root or any other account. Rolling it out further is a separate step (Section 6, item 4).
+**Current attachment: `ARL-ITS-Sandbox` and `GIDS-Nimbus`.** It is not attached to Root or any other account. Rolling it out further is a separate step (Section 6, item 4).
 
 The condition uses `ArnNotLike` on `aws:PrincipalArn` with the GovCloud partition, matching the identity policy in Section 7.1. An earlier draft used `StringNotLike` on `aws:PrincipalARN` with `arn:*`.
 
@@ -374,7 +374,7 @@ Cybersecurity asked for time-stamped proof of three items. The tests were run on
 | Layer | Status | Evidence to capture |
 |---|---|---|
 | Identity policy | **Applied** 2026-11-23 15:23 UTC, verified by read-back at 15:23:14 UTC | Re-capture `aws sesv2 get-email-identity --email-identity aws.arl.psu.edu` showing the policy, plus the console Authorization tab, with a fresh timestamp for Damian. CloudTrail recorded `CreateEmailIdentityPolicy` by `jh.jbt8@arl.psu.edu` at 2026-11-23 15:23:14 UTC |
-| SCP | **Created 2026-11-23 15:45 UTC, attached to `ARL-ITS-Sandbox` only.** Not yet enforced org-wide. CloudTrail recorded `CreatePolicy` (15:45:37 UTC) and `AttachPolicy` (15:45:39 UTC) by `jh.jbt8@arl.psu.edu`. Deny test passed (see Negative test) | Organizations console view of the SCP and its targets, plus `list-targets-for-policy`. Re-capture after it is attached more widely |
+| SCP | **Created 2026-11-23 15:45 UTC, attached to `ARL-ITS-Sandbox`. Also attached to `GIDS-Nimbus` on 2026-12-22.** Not yet enforced org-wide. CloudTrail recorded `CreatePolicy` (15:45:37 UTC) and `AttachPolicy` (15:45:39 UTC) by `jh.jbt8@arl.psu.edu`. Deny test passed (see Negative test) | Organizations console view of the SCP and its targets, plus `list-targets-for-policy`. Re-capture after it is attached more widely |
 | IAM role policies | **Not done** | Policy JSON on each approved sender role |
 | Negative and positive test | **Done in the sandbox** 2026-11-23 15:49 and 15:58 UTC. **Cross-account path tested** 2026-11-29 14:20 UTC (accepted for an approved role, denied for an unapproved one) | See the results below. Delivery to a real inbox from the sandbox account is not tested |
 

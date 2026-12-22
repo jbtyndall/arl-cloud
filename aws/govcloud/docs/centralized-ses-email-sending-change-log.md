@@ -280,3 +280,17 @@ Description wording update, 2026-12-22, GIDS-Nimbus. John approved the new text.
 [2026-12-22 16:09:55] [INFO]  Updated a StackSet. StackSet=ARL-SES-Sender-Alerts OperationId=87d9ad6e-21d6-4d4e-a3c5-00ca2fe43f26 Changes=Template Description: "Shared Email Sending sender role. Creates ARL-SES-Sender-<SenderName> ... Deploy as a service-managed StackSet from arlpsu-govcloud. See aws/docs/admin-guide/shared-email-sending.md." -> "Enables SES email sending from one approved address. Managed by ARL ITS."; Role Description: "Shared Email Sending. Send as the locked From address through the ARL-ITS SES identity." -> "Enables SES email sending from alerts@aws.arl.psu.edu. Managed by ARL ITS." Target=GIDS-Nimbus (663684808208) SUCCEEDED, instance CURRENT, stack UPDATE_COMPLETE PerformedBy=jh.jbt8@arl.psu.edu
 [2026-12-22 16:10:35] [INFO]  Send: SES accepted a message from ARL-SES-Sender-Alerts in GIDS-Nimbus through the ARL-ITS identity. From=alerts@aws.arl.psu.edu To=jbt8@arl.psu.edu MessageId=010a01a29e84de6a-96ce8d1c-d3a6-46d9-94fd-2db4a87ec74e-000000 Session=nimbus-update-test
 ```
+
+SCP attach attempt from `ARL-ITS`, 2026-12-22. Tests whether `ARL-ITS` can attach an SCP (design doc item 13). The organization has no delegation policy (`describe-resource-policy` returned `ResourcePolicyNotFoundException` from `ARLPSU` and `ARL-ITS`):
+
+```
+[2026-12-22 16:13:03] [INFO]  Attempted to attach a Service Control Policy from ARL-ITS. Denied (AccessDeniedException). PolicyId=p-iyjam8nn Target=GIDS-Nimbus (663684808208) PerformedBy=jh.jbt8@arl.psu.edu Role=AWSReservedSSO_AdministratorAccess Account=890884507059. No change was made. The policy is still attached to ARL-ITS-Sandbox only
+```
+
+SCP attached to GIDS-Nimbus, 2026-12-22. The attach from `ARL-ITS` was denied (see above), so John asked Claude to run it as `CT-GlobalAdmin` in `ARLPSU` (117021256943). Claude generated the STAK through the Kion API (`POST /v3/temporary-credentials/cloud-access-role`, `GlobalAdmin`, at about 16:14 UTC, kept in environment variables only, never written to a file) and ran the attach. The export `aws/govcloud/scps/ARL-Deny-SES-Send-Except-Approved.targets.json` was updated:
+
+```
+[2026-12-22 16:14:36] [INFO]  Attached a Service Control Policy. PolicyId=p-iyjam8nn Target=GIDS-Nimbus (663684808208) Changes=Targets: ARL-ITS-Sandbox -> ARL-ITS-Sandbox, GIDS-Nimbus PerformedBy=CT-GlobalAdmin (Kion STAK, requested by jh.jbt8@arl.psu.edu) Account=117021256943
+[2026-12-22 16:14:50] [INFO]  Attempted a send in GIDS-Nimbus as the SSO AdministratorAccess role (not an approved role). Denied (AccessDeniedException). From=alerts@aws.arl.psu.edu No change was made
+[2026-12-22 16:14:54] [INFO]  Send: SES accepted a message from ARL-SES-Sender-Alerts in GIDS-Nimbus with the SCP attached. From=alerts@aws.arl.psu.edu To=jbt8@arl.psu.edu MessageId=010a01a29e88d257-d81b36a6-bc57-4495-8eac-c14c42980252-000000 Session=nimbus-scp-test
+```

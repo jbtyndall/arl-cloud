@@ -1,5 +1,10 @@
 [
     {
+        "Name": "GIDS-Nimbus",
+        "Id": "663684808208",
+        "Type": "ACCOUNT"
+    },
+    {
         "Name": "ARL-ITS-Sandbox",
         "Id": "882729674333",
         "Type": "ACCOUNT"
