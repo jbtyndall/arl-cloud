@@ -1,6 +1,6 @@
 # Kion API
 
-Last updated: 2026-12-11
+Last updated: 2026-12-19
 
 How to query and drive Kion's API for ARL. Found 2026-12-03 while attaching the Azure platform subscriptions (KION-09). Everything here was run against the live instance unless it says "untested."
 
@@ -56,6 +56,7 @@ Rules:
 | `DELETE /v3/project-cloud-access-role/{id}` | Deletes a project CAR. Kion removes its IAM role from the AWS accounts. Used 2026-12-06 on CAR 10 | Recreate the CAR with the same settings |
 | `POST /v3/project-cloud-access-role` with `name`, `project_id`, `aws_iam_role_name`, `account_ids`, `aws_iam_policies` (policy IDs), `user_group_ids`, and the access flags | Creates a project CAR. Returns `record_id`. Used 2026-12-06 for CAR 64 | `DELETE` it |
 | `POST /v3/temporary-credentials/cloud-access-role` with `account_number` and `cloud_access_role_name` (`GlobalAdmin`) | Generates a STAK. Returns `access_key`, `secret_access_key`, and `session_token` under `data`. Used 2026-12-11 for ARL-ITS (890884507059). Creates nothing in AWS beyond the session | None needed. It expires |
+| `DELETE /v3/account/{id}` | Removes an account from Kion. Returned 200 on 2026-12-19 for ARL-CINO-VERDE (ID 55, a closed GovCloud account the Kion alert called inaccessible). Afterward `GET /v3/account/55` returns 404 and the account is gone from `GET /v3/account`. Changes nothing in AWS | None needed for a closed account. `DELETE /v3/account/revert/{id}` (untested) moves a live account back to the cache instead |
 
 `GET /v3/me/cloud-access-role` lists the roles and accounts the key can generate credentials for. GlobalAdmin is there for every account under the OU. The project-level CAR lists do not show it because it is attached at the OU.
 
@@ -68,6 +69,21 @@ The swagger descriptions for `link-account` say "AWS account number". It works w
 ## What Kion needs in Azure
 
 Tested 2026-12-03: Reader for Kion's service principal at `mg-platform` is enough to link a subscription to the cache, pass the access check, and attach it to a project. Owner is only needed on `mg-projects`, where Kion creates subscriptions. The Reader grant is in `azure/terraform/kion.tf` (`kion_platform_reader`). Attaching to project 5 changed nothing in Azure, because project 5 has no cloud rules and its only cloud access role (`BillingAdmin`) is AWS-only. See KION-09 in `azure/docs/build-checklist.md`.
+
+## Identity systems, users, and groups (read-only, checked 2026-12-19)
+
+| Call | Returns |
+|---|---|
+| `GET /v3/idms` | Identity systems: ID 1 Internal Directory, ID 2 ARL WebAuth (Okta), ID 3 ARL Single Sign-On. Project user groups use ID 3 |
+| `GET /v3/user` | All users. People can appear twice, once per identity system. Gary Stump is user 95 (Okta) and user 237 (ARL Single Sign-On). Use the ARL Single Sign-On one |
+| `GET /v3/user-group` | All user groups |
+| `GET /v3/user-group/{id}` | The group and its members under `data.users`. `GET /v3/user-group/{id}/users` returns 404 |
+| `GET /v3/project/{id}/permission-mapping` | Which users and groups hold which app role on the project. Only rows with `user_ids` or `user_groups_ids` filled in matter |
+| `GET /v3/account/by-account-number/{number}` | One account by AWS account number. Returns 404 "account not found" when Kion has no such account |
+
+`GET /v3/account` returned 34 attached accounts on 2026-12-19, before ARL-CINO-VERDE was deleted. It does not list closed accounts that were never attached or were already removed.
+
+A project in the Archive OU (OU 12) can still show `archived: false` on `GET /v3/project/{id}`. Check `ou_id` as well. A user group can show `enabled: false` and still list members.
 
 ## Not found yet
 

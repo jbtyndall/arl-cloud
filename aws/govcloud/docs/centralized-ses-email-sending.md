@@ -4,7 +4,7 @@
 |---|---|
 | **Owner** | John Tyndall |
 | **Status** | Domain verified and cross-account send tested in `ARL-ITS-Sandbox` (2026-11-29). Identity policy applied. SCP attached to `ARL-ITS-Sandbox` only. No per-message send log: one was built and dropped 2026-11-30 (item 20). Not yet in use by any team: no bounce or complaint alarms, no production access request, no real account onboarded |
-| **Last updated** | 2026-11-30 |
+| **Last updated** | 2026-12-22 |
 | **Guides** | Admin: `aws/docs/admin-guide/shared-email-sending.md`. User: `aws/docs/user-guide/shared-email-sending.md` |
 | **Region** | `us-gov-west-1` (AWS GovCloud US-West) |
 | **Sending domain** | `aws.arl.psu.edu` |
@@ -734,3 +734,11 @@ Local-only changes on the admin workstation (not AWS). These times are **local (
 ```
 
 Treat the AWS entries as the authoritative record.
+
+Nimbus onboarding for the Quartermaster consumer alerts, 2026-12-22. The role was created by `Add-SesSenderRole.ps1` through `OrganizationAccountAccessRole` (run id 059a157f). The recipient was registered with the `gids-nimbus-govcloud` SSO profile. Times are local (Eastern) as printed by the script. The SCP is not attached to Nimbus:
+
+```
+[2026-12-22 13:56:22] [INFO]  Created an IAM role. Account=663684808208 (gids-nimbus) Changes=Role: (none) -> ARL-SES-Sender-Alerts PerformedBy=OrganizationAccountAccessRole
+[2026-12-22 13:56:24] [INFO]  Attached an inline policy. Account=663684808208 Role=ARL-SES-Sender-Alerts Changes=Policy: (none) -> send-as-alerts (ses:FromAddress=alerts@aws.arl.psu.edu)
+[2026-12-22 13:5x] [INFO]  Created an SES email identity. Identity=jbt8@arl.psu.edu Account=663684808208 Region=us-gov-west-1 Changes=Identity: (none) -> jbt8@arl.psu.edu (VerifiedForSendingStatus=false until the link in the AWS email is clicked) PerformedBy=jh.jbt8@arl.psu.edu
+```

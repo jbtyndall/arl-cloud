@@ -1,6 +1,6 @@
 # AWS Account Closure Checklist
 
-Last updated: 2026-12-07
+Last updated: 2026-12-19
 
 Ordered checklist for closing a project account. Work top to bottom and do not skip ahead. This is the run sheet. The reasoning, references, and the closure log are in [aws-account-closure.md](aws-account-closure.md).
 
@@ -85,7 +85,7 @@ MSYS_NO_PATHCONV=1 aws logs delete-log-group --log-group-name /arl/vpcflow/<vpc-
 
 - [ ] 3.1 **John**: Confirm again that no project user needs the account.
 - [ ] 3.2 **John (manual)**: Delete the account's inputs (Description/Metadata) from the Splunk Add-On for AWS configuration on the Splunk Heavy Forwarder AWS instances.
-- [ ] 3.3 **John (manual)**: In Kion, remove all non-inherited Cloud Access roles from the project. If the groups are not used elsewhere, delete the SAML group mapping (Users, Identity Management Systems, Okta, User Group Associations), the Kion group (Users, User Groups), and the AD group.
+- [ ] 3.3 **John (manual)**: In Kion, remove all non-inherited Cloud Access roles from the project. If the groups are not used elsewhere, delete the SAML group mapping (Users, Identity Management Systems, ARL Single Sign-On, User Group Associations. The groups belong to ARL Single Sign-On, not the ARL WebAuth (Okta) entry), the Kion group (Users, User Groups), and the AD group.
 - [ ] 3.4 **John (manual)**: In Kion, move the project to the Archive OU. Choose "Remove all inherited Cloud Rules" and "Preserve financial history on the current OU". If the project has several accounts and only one is closing, create a new project under the Archive OU and move only that one. Create a spend plan covering the current month plus 3 (four months) for about $10.
 - [ ] 3.5 **Claude**: Re-run the inventory. Compare it to the compliance list from 0.5 to see what the Archive move removed.
 - [ ] 3.6 **Claude** and **John (elevated)**: Delete what is left and is not part of the permanent set. Claude deletes what the SSO role is allowed to. Claude gives John the exact named commands for the rest.
@@ -123,7 +123,7 @@ aws guardduty stop-monitoring-members --detector-id <detector-id> --account-ids 
 ## Phase 4: After the 90-day hold
 
 - [ ] 4.1 **John (manual)**: Confirm the account shows as "Inaccessible" in Kion. Then delete it from Kion and archive the project.
-- [ ] 4.2 **Claude**: Delete the StackSet instances for the closed commercial account. Run against the ITS Shared Services commercial account, or omit `--call-as DELEGATED_ADMIN` if run from the ARLPSU org root account. Run each command for every region the StackSets are deployed in, not only `us-east-2`.
+- [ ] 4.2 **Claude**: Delete the StackSet instances for the closed commercial account. Use the commercial ID, not the GovCloud ID (the StackSets hold only commercial IDs). The AWS Account List in Confluence has both. If several accounts need it, pass them together in one call per StackSet, and run the calls one StackSet at a time. See "Cleanup of accounts that closed before the checklist existed" in `aws-account-closure.md` for how to find orphaned instances. Run against the ITS Shared Services commercial account, or omit `--call-as DELEGATED_ADMIN` if run from the ARLPSU org root account. Run each command for every region the StackSets are deployed in, not only `us-east-2`.
 
 ```
 aws cloudformation delete-stack-instances --call-as DELEGATED_ADMIN --stack-set-name ARL-Default-Roles --accounts <commercial-id> --regions us-east-2 --retain-stacks --profile <its-commercial>

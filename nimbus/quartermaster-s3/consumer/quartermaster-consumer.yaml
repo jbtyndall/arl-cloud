@@ -1,0 +1,510 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Nimbus consumer for the Quartermaster S3 delivery. A scheduled Lambda reads the partner's SQS queue,
+  copies each new file from the partner's bucket (commercial AWS) into a landing bucket, then deletes the
+  queue message. Deploy to the Nimbus account (us-gov-west-1). See nimbus/quartermaster-s3/consumer/README.md.
+
+Parameters:
+  ResourcePrefix:
+    Type: String
+    Default: quartermaster-lions
+    AllowedPattern: "^[a-z0-9][a-z0-9-]{2,38}$"
+    Description: Prefix for the names of the resources in this stack.
+  SourceQueueUrl:
+    Type: String
+    Default: https://sqs.us-east-1.amazonaws.com/917675236642/lions-object-events
+    Description: URL of the partner's SQS queue.
+  SourceBucketName:
+    Type: String
+    Default: lions-917675236642-us-east-1-an
+    Description: Name of the partner's delivery bucket.
+  SourceRegion:
+    Type: String
+    Default: us-east-1
+    Description: Region of the partner's queue and bucket.
+  PartnerSecretName:
+    Type: String
+    Default: quartermaster/lions-consumer
+    Description: Name of the Secrets Manager secret that holds the partner's access key. The stack creates it empty.
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: VPC the Lambda runs in. It needs a route to the internet through the ITS transit gateway.
+  SubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: Subnets the Lambda runs in.
+  LandingBucketName:
+    Type: String
+    Description: Name of the landing bucket the stack creates.
+  LandingBucketVersioning:
+    Type: String
+    Default: Enabled
+    AllowedValues: [Enabled, Suspended]
+    Description: Enabled keeps every version when the partner rewrites a file.
+  LandingBucketKmsKeyArn:
+    Type: String
+    Default: ""
+    Description: KMS key ARN for the landing bucket. Leave empty to use S3-managed encryption (SSE-S3).
+  ScheduleExpression:
+    Type: String
+    Default: rate(5 minutes)
+    Description: How often the consumer runs.
+  ScheduleState:
+    Type: String
+    Default: ENABLED
+    AllowedValues: [ENABLED, DISABLED]
+    Description: Set to DISABLED to pause the consumer.
+  MaxConcurrentRuns:
+    Type: Number
+    Default: 3
+    MinValue: 1
+    MaxValue: 10
+    Description: Most runs allowed at the same time. A run can last up to 15 minutes, so runs overlap.
+  WorkerThreads:
+    Type: Number
+    Default: 5
+    MinValue: 1
+    MaxValue: 10
+    Description: Files copied in parallel inside one run.
+  LambdaMemoryMb:
+    Type: Number
+    Default: 1024
+    MinValue: 256
+    MaxValue: 10240
+  LambdaTimeoutSeconds:
+    Type: Number
+    Default: 900
+    MinValue: 60
+    MaxValue: 900
+  LogRetentionDays:
+    Type: Number
+    Default: 365
+    AllowedValues: [1, 3, 5, 7, 14, 30, 60, 90, 120, 150, 180, 365, 400, 545, 731, 1096, 1827, 2192, 2557, 2922, 3288, 3653]
+  AlertToAddress:
+    Type: String
+    Description: Address that receives alert emails. In the SES sandbox it must be a verified identity in this account. Separate several addresses with commas.
+  AlertFromAddress:
+    Type: String
+    Default: alerts@aws.arl.psu.edu
+    AllowedPattern: "^[A-Za-z0-9._+-]+@aws\\.arl\\.psu\\.edu$"
+    Description: From address. It must match the address the ARL-SES-Sender role is limited to.
+  SesSenderRoleName:
+    Type: String
+    Default: ARL-SES-Sender-Alerts
+    Description: Role in this account that may send through the shared ARL SES identity. The notifier assumes it.
+  SesIdentityArn:
+    Type: String
+    Default: arn:aws-us-gov:ses:us-gov-west-1:890884507059:identity/aws.arl.psu.edu
+    Description: The shared SES identity in ARL-ITS. SES needs this ARN to send from the shared domain.
+  SubjectPrefix:
+    Type: String
+    Default: LIONS
+    Description: 'Text before the colon in every alert subject. Subjects look like "[ALARM] LIONS: A file could not be copied".'
+  FailureSubject:
+    Type: String
+    Default: A file could not be copied
+    Description: Subject text for the failures alert.
+  OldMessagesSubject:
+    Type: String
+    Default: Files are waiting too long to be copied
+    Description: Subject text for the old-messages alert. {hours} is replaced with the old-messages alarm hours.
+  StalledSubject:
+    Type: String
+    Default: No files have been copied for {hours} hours
+    Description: Subject text for the stalled alert. {hours} is replaced with the stalled alarm hours.
+  MessageAgeAlarmHours:
+    Type: Number
+    Default: 120
+    MinValue: 1
+    Description: Alarm if a message older than this many hours is still in the queue. The partner removes old file versions after 7 days (168 hours).
+  StalledAlarmHours:
+    Type: Number
+    Default: 6
+    MinValue: 1
+    MaxValue: 24
+    Description: Alarm if no file is saved for this many hours while the queue is not empty.
+  PermissionsBoundaryArn:
+    Type: String
+    Default: ""
+    Description: Permissions boundary for the Lambda role. Leave empty if none is required.
+
+Conditions:
+  UseKms: !Not [!Equals [!Ref LandingBucketKmsKeyArn, ""]]
+  UseBoundary: !Not [!Equals [!Ref PermissionsBoundaryArn, ""]]
+
+Resources:
+  LandingBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Ref LandingBucketName
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      VersioningConfiguration:
+        Status: !Ref LandingBucketVersioning
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - BucketKeyEnabled: !If [UseKms, true, !Ref "AWS::NoValue"]
+            ServerSideEncryptionByDefault:
+              SSEAlgorithm: !If [UseKms, "aws:kms", AES256]
+              KMSMasterKeyID: !If [UseKms, !Ref LandingBucketKmsKeyArn, !Ref "AWS::NoValue"]
+
+  LandingBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref LandingBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !Sub "arn:${AWS::Partition}:s3:::${LandingBucketName}"
+              - !Sub "arn:${AWS::Partition}:s3:::${LandingBucketName}/*"
+            Condition:
+              Bool:
+                "aws:SecureTransport": "false"
+
+  PartnerSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Ref PartnerSecretName
+      Description: Access key for the partner's IAM user, as JSON with access_key_id and secret_access_key. Rotates every 90 days.
+
+  FunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${ResourcePrefix}-consumer"
+      RetentionInDays: !Ref LogRetentionDays
+
+  FunctionSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Consumer Lambda. No inbound. Outbound HTTPS only.
+      VpcId: !Ref VpcId
+      SecurityGroupEgress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+          Description: HTTPS to the partner (through the firewall), S3, and Secrets Manager
+
+  FunctionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      PermissionsBoundary: !If [UseBoundary, !Ref PermissionsBoundaryArn, !Ref "AWS::NoValue"]
+      Policies:
+        - PolicyName: consumer
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: WriteOwnLogs
+                Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub "${FunctionLogGroup.Arn}:*"
+              - Sid: RunInVpc
+                Effect: Allow
+                Action:
+                  - ec2:CreateNetworkInterface
+                  - ec2:DescribeNetworkInterfaces
+                  - ec2:DeleteNetworkInterface
+                  - ec2:AssignPrivateIpAddresses
+                  - ec2:UnassignPrivateIpAddresses
+                Resource: "*"
+              - Sid: ReadPartnerKey
+                Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref PartnerSecret
+              - Sid: ListLandingBucket
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource: !Sub "arn:${AWS::Partition}:s3:::${LandingBucketName}"
+              - Sid: WriteLandingFiles
+                Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                Resource: !Sub "arn:${AWS::Partition}:s3:::${LandingBucketName}/*"
+              - !If
+                - UseKms
+                - Sid: UseLandingKmsKey
+                  Effect: Allow
+                  Action:
+                    - kms:GenerateDataKey
+                    - kms:Decrypt
+                  Resource: !Ref LandingBucketKmsKeyArn
+                - !Ref "AWS::NoValue"
+
+  ConsumerFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub "${ResourcePrefix}-consumer"
+      Description: Copies new files from the Quartermaster delivery into the landing bucket.
+      Runtime: python3.14
+      Handler: handler.lambda_handler
+      Code: lambda/
+      Role: !GetAtt FunctionRole.Arn
+      MemorySize: !Ref LambdaMemoryMb
+      Timeout: !Ref LambdaTimeoutSeconds
+      ReservedConcurrentExecutions: !Ref MaxConcurrentRuns
+      LoggingConfig:
+        LogGroup: !Ref FunctionLogGroup
+      VpcConfig:
+        SecurityGroupIds:
+          - !Ref FunctionSecurityGroup
+        SubnetIds: !Ref SubnetIds
+      Environment:
+        Variables:
+          SOURCE_QUEUE_URL: !Ref SourceQueueUrl
+          SOURCE_BUCKET_NAME: !Ref SourceBucketName
+          SOURCE_REGION: !Ref SourceRegion
+          PARTNER_SECRET_NAME: !Ref PartnerSecretName
+          LANDING_BUCKET_NAME: !Ref LandingBucketName
+          WORKER_THREADS: !Ref WorkerThreads
+          MIN_SECONDS_TO_RECEIVE: "300"
+          METRICS_NAMESPACE: !Sub "${ResourcePrefix}/consumer"
+
+  ConsumerInvokeConfig:
+    Type: AWS::Lambda::EventInvokeConfig
+    Properties:
+      FunctionName: !Ref ConsumerFunction
+      Qualifier: $LATEST
+      MaximumRetryAttempts: 0
+
+  ScheduleRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: !Sub "${ResourcePrefix}-schedule"
+      Description: Starts the consumer on a schedule.
+      ScheduleExpression: !Ref ScheduleExpression
+      State: !Ref ScheduleState
+      Targets:
+        - Id: consumer
+          Arn: !GetAtt ConsumerFunction.Arn
+
+  SchedulePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref ConsumerFunction
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt ScheduleRule.Arn
+
+  NotifierLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${ResourcePrefix}-notifier"
+      RetentionInDays: !Ref LogRetentionDays
+
+  NotifierRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      PermissionsBoundary: !If [UseBoundary, !Ref PermissionsBoundaryArn, !Ref "AWS::NoValue"]
+      Policies:
+        - PolicyName: notifier
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: WriteOwnLogs
+                Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub "${NotifierLogGroup.Arn}:*"
+              - Sid: ReadConsumerLogs
+                Effect: Allow
+                Action: logs:FilterLogEvents
+                Resource: !Sub "${FunctionLogGroup.Arn}:*"
+              - Sid: AssumeSesSenderRole
+                Effect: Allow
+                Action: sts:AssumeRole
+                Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${SesSenderRoleName}"
+
+  NotifierFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub "${ResourcePrefix}-notifier"
+      Description: Emails the LIONS alarms in plain language through the shared ARL SES identity. Runs outside the VPC on purpose.
+      Runtime: python3.14
+      Handler: alert_handler.lambda_handler
+      Code: notifier/
+      Role: !GetAtt NotifierRole.Arn
+      MemorySize: 256
+      Timeout: 60
+      LoggingConfig:
+        LogGroup: !Ref NotifierLogGroup
+      Environment:
+        Variables:
+          ALERT_FROM: !Ref AlertFromAddress
+          ALERT_TO: !Ref AlertToAddress
+          SUBJECT_PREFIX: !Ref SubjectPrefix
+          FAILURE_SUBJECT: !Ref FailureSubject
+          OLD_MESSAGES_SUBJECT: !Ref OldMessagesSubject
+          STALLED_SUBJECT: !Ref StalledSubject
+          FAILURE_ALARM_NAME: !Sub "${ResourcePrefix}-failures"
+          OLD_MESSAGES_ALARM_NAME: !Sub "${ResourcePrefix}-old-messages"
+          STALLED_ALARM_NAME: !Sub "${ResourcePrefix}-stalled"
+          OLD_MESSAGES_HOURS: !Ref MessageAgeAlarmHours
+          STALLED_HOURS: !Ref StalledAlarmHours
+          SES_SENDER_ROLE_ARN: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${SesSenderRoleName}"
+          SES_IDENTITY_ARN: !Ref SesIdentityArn
+          CONSUMER_LOG_GROUP: !Ref FunctionLogGroup
+          LANDING_BUCKET_NAME: !Ref LandingBucketName
+
+  AlarmTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub "${ResourcePrefix}-alarms"
+      Subscription:
+        - Protocol: lambda
+          Endpoint: !GetAtt NotifierFunction.Arn
+
+  NotifierInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref NotifierFunction
+      Action: lambda:InvokeFunction
+      Principal: sns.amazonaws.com
+      SourceArn: !Ref AlarmTopic
+
+  FailureAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${ResourcePrefix}-failures"
+      AlarmDescription: A file failed to copy, or the whole run failed. Check the consumer log group for action=copy_failed or an error.
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      Threshold: 1
+      EvaluationPeriods: 1
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlarmTopic
+      OKActions:
+        - !Ref AlarmTopic
+      Metrics:
+        - Id: runErrors
+          ReturnData: false
+          MetricStat:
+            Metric:
+              Namespace: AWS/Lambda
+              MetricName: Errors
+              Dimensions:
+                - Name: FunctionName
+                  Value: !Ref ConsumerFunction
+            Period: 900
+            Stat: Sum
+        - Id: fileFailures
+          ReturnData: false
+          MetricStat:
+            Metric:
+              Namespace: !Sub "${ResourcePrefix}/consumer"
+              MetricName: FilesFailed
+            Period: 900
+            Stat: Sum
+        - Id: failures
+          Expression: FILL(runErrors, 0) + FILL(fileFailures, 0)
+          Label: Failures
+          ReturnData: true
+
+  MessageAgeAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${ResourcePrefix}-old-messages"
+      AlarmDescription: A message is getting old. The partner purges old file versions after 7 days, so files may be lost if this is not cleared.
+      EvaluationPeriods: 1
+      Threshold: !Ref MessageAgeAlarmHours
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlarmTopic
+      OKActions:
+        - !Ref AlarmTopic
+      Metrics:
+        - Id: ageSeconds
+          ReturnData: false
+          MetricStat:
+            Metric:
+              Namespace: !Sub "${ResourcePrefix}/consumer"
+              MetricName: MessageAgeSecondsMax
+            Period: 3600
+            Stat: Maximum
+        - Id: ageHours
+          Expression: ageSeconds / 3600
+          Label: Oldest message age in hours
+          ReturnData: true
+
+  StalledAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${ResourcePrefix}-stalled"
+      AlarmDescription: No file was saved while messages are waiting, or the consumer stopped running. Check that the schedule is enabled and the firewall allows the partner.
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      Threshold: 1
+      EvaluationPeriods: !Ref StalledAlarmHours
+      DatapointsToAlarm: !Ref StalledAlarmHours
+      TreatMissingData: breaching
+      AlarmActions:
+        - !Ref AlarmTopic
+      OKActions:
+        - !Ref AlarmTopic
+      Metrics:
+        - Id: depth
+          ReturnData: false
+          MetricStat:
+            Metric:
+              Namespace: !Sub "${ResourcePrefix}/consumer"
+              MetricName: QueueDepth
+            Period: 3600
+            Stat: Maximum
+        - Id: saved
+          ReturnData: false
+          MetricStat:
+            Metric:
+              Namespace: !Sub "${ResourcePrefix}/consumer"
+              MetricName: FilesSaved
+            Period: 3600
+            Stat: Sum
+        - Id: stalled
+          Expression: IF(depth > 0, 1, 0) * IF(FILL(saved, 0) == 0, 1, 0)
+          Label: Stalled
+          ReturnData: true
+
+Outputs:
+  LandingBucketName:
+    Description: Bucket that receives the files.
+    Value: !Ref LandingBucket
+  PartnerSecretArn:
+    Description: Secret that holds the partner's access key. Set its value after the first deploy.
+    Value: !Ref PartnerSecret
+  FunctionName:
+    Description: Consumer Lambda.
+    Value: !Ref ConsumerFunction
+  LogGroupName:
+    Description: Where the consumer writes its log.
+    Value: !Ref FunctionLogGroup
+  AlarmTopicArn:
+    Description: Topic the alarms publish to.
+    Value: !Ref AlarmTopic

@@ -1,6 +1,6 @@
 # AWS Account Closure
 
-Last updated: 2026-12-07
+Last updated: 2026-12-19
 
 When a project with an associated AWS account is completed, if there is to be no further sustaining activity supported by overhead funds, the project account should be closed. GovCloud accounts are closed by closing their underlying commercial account.
 
@@ -37,7 +37,7 @@ The account closure process should not be started until the month AFTER the proj
 1. Ensure the project users have no further need to access the account and that all account resources were cleaned up in the prior billing period.
 2. Delete the account-specific inputs (Description/Metadata) from the Splunk Add-On for AWS configuration in the Splunk Heavy Forwarder AWS instance(s).
 3. Remove all non-inherited Cloud Access roles from the project. If they are not used elsewhere, delete the associated groups:
-   - Delete the SAML group mapping in Kion from Users → Identity Management Systems → Okta → User Group Associations
+   - Delete the SAML group mapping in Kion from Users → Identity Management Systems → ARL Single Sign-On → User Group Associations. Project groups belong to the ARL Single Sign-On identity system (IDMS 3), not the ARL WebAuth (Okta) entry (IDMS 2). The menu path was not re-checked in the UI on 2026-12-19, only the IDMS the groups belong to
    - Delete the Kion group(s) from Users → User Groups
    - Delete the AD group(s)
 4. Move the entire project to the Archive OU in Kion.
@@ -74,8 +74,8 @@ The account closure process should not be started until the month AFTER the proj
 
 After the post-closure period has lapsed and the account is completely closed (should show as "Inaccessible" in Kion), do the following:
 
-1. Delete the account from Kion and archive the project.
-2. In the commercial partition, StackSet instances for the closed account will now show up as invalid and interfere with future StackSet operations. Run the following AWSCLI commands against the ITS Shared Services commercial account to delete the CloudFormation StackSet instances from the closed account. Replace "123456789012" with the 12-digit commercial account number of the closed account. Kion shows the linked commercial account ID on the GovCloud account's detail page. Run the commands for every region the StackSets are deployed in, not only us-east-2. Note if you run the following from the ARLPSU org root account, omit the "--call-as DELEGATED_ADMIN" option.
+1. Delete the account from Kion and archive the project. Kion API: `DELETE /v3/account/{id}` (see `kion/docs/kion-api.md`).
+2. In the commercial partition, StackSet instances for the closed account will now show up as invalid and interfere with future StackSet operations. The StackSets track the **commercial** account ID, so use the commercial ID even when the closed account is a GovCloud account in Kion. Kion's alert and Kion's account record may show only the GovCloud ID. Look the commercial ID up on the AWS Account List page in Confluence. Run the following AWSCLI commands against the ITS Shared Services commercial account to delete the CloudFormation StackSet instances from the closed account. Replace "123456789012" with the 12-digit commercial account number of the closed account. Kion shows the linked commercial account ID on the GovCloud account's detail page. Run the commands for every region the StackSets are deployed in, not only us-east-2. Note if you run the following from the ARLPSU org root account, omit the "--call-as DELEGATED_ADMIN" option.
 
 ```
 aws cloudformation delete-stack-instances --call-as DELEGATED_ADMIN --stack-set-name ARL-Default-Roles --accounts 123456789012 --regions us-east-2 --retain-stacks
@@ -125,3 +125,31 @@ The wording is John's. Two things differ between closures, so check them each ti
 | ARL-MMSO-OEX-Communications (Kion project 55, originally 44) | 554608397257 | 759210287087 | 2026-12-07 | 2027-03-07 | Closure initiated. Commercial account shows SUSPENDED. In 90-day hold. Remaining: delete in Kion and archive the project, then delete the StackSet instances. |
 
 Kept in place during cleanup because they are managed centrally: the `cloudtamer-service-role` stacks, the StackSet-owned stacks (`ARL-Compliance-CloudTrail`, `ARL-Default-Roles`, `ARL-Compliance-DeleteDefaultVPCs`), and the `arl-compliance-BaselineCloudTrail` trail. Funding: no Kion spend plan was created. The funding source expired in July 2026, and ITS covers charges from 12/1 onward. A final November charge is still being resolved.
+
+## Cleanup of accounts that closed before the checklist existed (2026-12-19)
+
+Kion sent "6 Inaccessible Accounts found" alerts from 2026-09-28. All six accounts were already closed, and the 90-day hold had ended. They were not in either AWS organization. Phase 4 was the only work left: delete them from Kion and delete the leftover StackSet instances.
+
+| Account | GovCloud ID | Commercial ID | Closure evidence | Kion | StackSet instances |
+|---|---|---|---|---|---|
+| ARL-CINO-VERDE | 173396728254 | 299475423611 | AWS closure email 2025-09-10 | Account 55 (project 39) deleted 2026-12-19 | Deleted 2026-12-19 |
+| ARL-CINO-STARDUST | 507636161949 | 350426976514 | Closure email (John confirmed, date not recorded) | Not in Kion | Deleted 2026-12-19 |
+| ARL-MMO-SCORE-Demo | none | 609401520435 | Closure email (John confirmed, date not recorded) | Not in Kion. Project 41 sits in the Archive OU | Deleted 2026-12-19 |
+| ARL-USO-RAIL | 427243238601 | 452602648819 | Closure email (John confirmed, date not recorded). No ticket | Not in Kion | Deleted 2026-12-19 |
+| ARL-A2SO-x-MMSO-LLMDesignOptimization | 575547713037 | 150758095826 | IT-199441, closure initiated 2026-04-27 with the AWS confirmation attached | Not in Kion. Project 49 sits in the Archive OU and has no accounts | Deleted 2026-12-19 |
+| ARL-CINO-WhiteOut | 941154081428 | 602487073331 | IT-154213 (resources deleted May 2025, closure planned after May's bill). No closure email seen. Struck through on the AWS Account List | Not in Kion | Deleted 2026-12-19 |
+| ARL-CINO-AMPS-Commercial | none | 527322971995 | Struck through on the AWS Account List (IT-117897). Not on Kion's alert | Not in Kion | Deleted 2026-12-19 |
+
+How it was done, for the next time Kion reports inaccessible accounts:
+
+1. Check each number against both organizations: `aws organizations describe-account --account-id <id> --profile arlpsu-commercial --region us-east-1` and the same with `arlpsu-govcloud --region us-gov-west-1`. `AccountNotFoundException` in both means the account is past its hold or was never ours. It does not prove the account was closed. Confirm closure with the AWS closure email, the ticket, or the Confluence AWS Account List.
+2. Find the commercial ID on the AWS Account List page in Confluence. Kion's alert gives the GovCloud ID for GovCloud accounts, and the StackSets only hold commercial IDs.
+3. Find orphaned StackSet instances. List the account IDs in the organization, list every instance in `ARL-Default-Roles`, `ARL-Compliance-CloudTrail`, and `ARL-Compliance-DeleteDefaultVPCs`, and keep the IDs that are not in the organization. Closed accounts show as `OUTDATED` in us-east-2. After the 2026-12-19 cleanup none were left.
+4. Delete the instances with `delete-stack-instances --retain-stacks`. One call per StackSet can take several accounts. StackSet operations run one at a time per StackSet, so do not start two calls on the same StackSet together.
+5. Delete the Kion account with `DELETE /v3/account/{id}`. `GET /v3/account` shows attached accounts only. A closed account that was already removed returns 404 on `/v3/account/by-account-number/<id>`.
+
+Notes:
+
+- The auto-mode classifier blocked the multi-account `delete-stack-instances` call for the five commercial IDs, so John ran it with `!`. The single-account SCORE-Demo calls ran from Claude.
+- Cost Explorer maps account IDs to names for the last 14 months (`aws ce get-dimension-values --dimension LINKED_ACCOUNT`). It named three of the six orphans. The Confluence list covers the rest.
+- Kion group membership comes from `GET /v3/user-group/{id}`. The `/users` sub-path returns 404.
