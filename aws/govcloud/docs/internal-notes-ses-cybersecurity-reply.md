@@ -14,8 +14,8 @@ Companion to `reply-to-cybersecurity-ses.md`. The reply answers Damian's three q
 
 | Cut | Why it is not in the reply | Where to find it |
 |---|---|---|
-| Org-wide survey (20 accounts, both regions, no SES anywhere) | Not asked | `aws/govcloud/docs/centralized-ses-email-sending.md`, Section 4.1 |
-| Offer to turn on SES event publishing | Not asked, and it invites scope | Section 9 of the design doc |
+| Org-wide survey (20 accounts, both regions, no SES anywhere) | Not asked | `aws/govcloud/docs/centralized-ses-email-sending.md`, Section 7.5 |
+| Offer to turn on SES event publishing | Not asked, and it invites scope | Section 6 of the design doc |
 | Known gaps: DMARC `p=none`, SES sandbox, two leftover test identities, account-level trail | Not asked | Section 9 |
 | Plan to attach the SCP org-wide | Not asked | Section 5 |
 | Exact limits of the SCP test (denial message does not name the SCP, cross-account send untested) | Not asked | Below, and `aws/govcloud/docs/centralized-ses-email-sending.md`, Section 8.1 |

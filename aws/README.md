@@ -24,7 +24,7 @@ Tools that run on a workstation are in the top-level `tools/` folder.
 - `ARL-ITS` is the Shared Services account and the delegated administrator for Access Analyzer, GuardDuty, Security Hub, Service Catalog, IAM Identity Center, and service-managed StackSets.
 - Kion manages accounts and cloud rules, but **not** the SCPs. Kion's AWS Service Control Policies page is empty. The SCPs live only in AWS Organizations.
 
-See `govcloud/docs/centralized-ses-email-sending.md`, Section 4.2, for how this was determined and what is still unconfirmed.
+See `govcloud/docs/centralized-ses-email-sending.md`, Section 7.5, for how this was determined and what is still unconfirmed.
 
 ## Signing in from the command line
 
@@ -93,7 +93,7 @@ Current exports (2026-11-23):
 
 ## Open work
 
-- GovCloud SES: tracked in `govcloud/docs/centralized-ses-email-sending.md`, Section 9.
+- GovCloud SES: tracked in `govcloud/docs/centralized-ses-email-sending.md`, Section 6.
 - Commercial CFO billing and Marketplace access: tracked in `commercial/docs/commercial-payer-account-and-idc.md`, Section 4.4.
 - GovCloud IAM Identity Center permission set `ProjectAdmin` (`ps-79073ca0fb86ada8`, created 2026-10-29, assigned to 14 project groups in 13 accounts) was bare `AdministratorAccess`, so portal users lacked the network deny that Kion's `CT-ProjectAdmin` role has. **Fixed 2026-12-02.** It now has `AdministratorAccess` plus customer managed policy references to `ARL-DenyVPCModifications` and `ARL-RestrictServices`, and was provisioned to all assigned accounts. Verified on the `AWSReservedSSO_ProjectAdmin_*` role in 12 accounts. The 13th, `cms-j9-rag`, is deprovisioned and awaiting termination, so it was not checked.
   - These references resolve by name, so each account needs both policies. `cino-gds` was missing `ARL-DenyVPCModifications` because the Kion cloud rule was never applied to its project. It was added in Kion on 2026-12-02. Any new account that gets `ProjectAdmin` must have both Kion-created policies first, or provisioning fails there.

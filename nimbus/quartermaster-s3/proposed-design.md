@@ -2,7 +2,7 @@
 
 Last updated: 2026-12-21
 
-Status: built and tested locally (see `consumer/`). Not deployed. Waiting on the NETM egress ticket (IT-235152), a packaging bucket in the Nimbus account, and the decisions at the bottom.
+Status: built and tested locally (see `consumer/`). Not deployed. Alert emails through shared SES are built (notifier Lambda in `consumer/notifier/`) but blocked on the Nimbus SES sender role, which does not exist yet (see `consumer/README.md`). Waiting on the NETM egress ticket (IT-235152), a packaging bucket in the Nimbus account, and the decisions at the bottom.
 
 ![Architecture](quartermaster-s3-consumer.png)
 

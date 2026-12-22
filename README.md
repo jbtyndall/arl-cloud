@@ -25,6 +25,6 @@ Keep this repo private. Exports and docs contain account IDs.
 
 ## Open work
 
-- GovCloud SES: `aws/govcloud/docs/centralized-ses-email-sending.md`, Section 9.
+- GovCloud SES: `aws/govcloud/docs/centralized-ses-email-sending.md`, Section 6.
 - Commercial CFO billing and Marketplace access: `aws/commercial/docs/commercial-payer-account-and-idc.md`, Section 4.4.
 - Azure: not started. Needs a tenant and subscription inventory, sign-in instructions, and a decision on how it fits with Kion.

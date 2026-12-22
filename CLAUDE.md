@@ -8,6 +8,22 @@ This file holds rules only. Facts about accounts, profiles, IAM Identity Center,
 - When John says a specific person (e.g., the CFO) must perform an action, design for that person. Do not suggest John do it himself.
 - arlpsu (193147501194) is the commercial master payer. arlpsu-govcloud (117021256943) is its linked GovCloud account. Marketplace is commercial only.
 
+## Communication Style
+
+Write in Standardized Technical English (ASD-STE100 style).
+- Use short sentences. Maximum 20 words for instructions, 25 for descriptions.
+- Use active voice and the imperative for instructions.
+- Use one instruction per sentence.
+- Use one word for one meaning. Do not use synonyms for the same thing.
+- Do not use jargon, idioms, slang, or marketing language.
+- Spell out an acronym on first use, unless it is a common technical term.
+
+Give the answer or result first. Give reasons after, only if they are necessary.
+
+Do not use filler, greetings, praise, or repeated summaries.
+
+If you do not know, say "I do not know." Do not guess.
+
 ## Propose first
 
 - Present anything John may want to word or tune himself, and wait for his approval before writing it into code or config. That covers alert descriptions and email text, alert names, severities, thresholds, windows, and mute times, tag values, display names, and any other text people will read.

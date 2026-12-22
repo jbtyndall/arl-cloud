@@ -4,6 +4,8 @@ Last updated: 2026-12-22
 
 Status: built and tested locally. **Not deployed.** Design and diagram: `../proposed-design.md`.
 
+Alert emails (2026-12-22): the notifier Lambda, the failure logging, and the template changes are built and the 54 local tests pass. **Nothing is deployed.** The notifier needs the `ARL-SES-Sender-Alerts` role in the Nimbus account (663684808208) and that role does **not exist right now**. It was created and then removed on 2026-12-22 while the StackSet method was being sorted out. It gets deployed as a StackSet from arlpsu-govcloud, per the admin guide. See `aws/govcloud/docs/centralized-ses-email-sending-change-log.md`. `jbt8@arl.psu.edu` is a verified SES recipient in Nimbus. Still undecided: the packaging bucket, the subnet, and the landing bucket name.
+
 ## What it does
 
 A Lambda runs every 5 minutes. It reads the partner's queue (Quartermaster, commercial AWS), copies each new file into the Nimbus landing bucket, and then removes the message from the queue. If a file fails, the message stays in the queue and is retried on a later run. It never deletes anything in the partner's bucket.

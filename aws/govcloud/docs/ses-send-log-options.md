@@ -6,7 +6,7 @@ Last updated: 2026-11-30
 |---|---|
 | **Status** | Dropped from Shared Email Sending on 2026-11-30. Built and tested in `ARL-ITS-Sandbox`, then removed from AWS the same day. Not in use by any team |
 | **Why dropped** | It logs only the senders who name the configuration set, and nobody will. AWS gives us no way to force it |
-| **Parent design** | `centralized-ses-email-sending.md` (item 20 points here) |
+| **Parent design** | `centralized-ses-email-sending.md` (decision 7 points here) |
 | **Diagram** | `images/shared-email-sending-send-log.png`, editable source `shared-email-sending-send-log.drawio` |
 | **Templates** | `aws/govcloud/ses/ses-send-log.yaml` and `aws/govcloud/ses/ses-send-log-forwarder.yaml` |
 
@@ -94,7 +94,7 @@ Sender roles lose `ses:SendEmail` and `ses:SendRawEmail`. They get permission to
 1. Pick an option and confirm the requirement with Cybersecurity first.
 2. For Option A, restore the Send Log sections from the git history of the admin and user guides, deploy `ARL-SES-Send-Log` to ARL-ITS, and deploy `ARL-SES-Send-Log-Forwarder` to each sending account.
 3. For Option B, design the function (see the points above), then remove `ses:Send*` from `ses-sender-role-stackset.yaml`.
-4. Record every change in Section 10 of the design doc.
+4. Record every change in `centralized-ses-email-sending-change-log.md`.
 
 ## Cleanup when it was dropped
 

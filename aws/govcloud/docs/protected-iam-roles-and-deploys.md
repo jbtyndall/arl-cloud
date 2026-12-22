@@ -65,6 +65,6 @@ Every later deploy of that stack that touches those two roles needs the STAK. De
 | Test stack as `CT-GlobalAdmin`: create, update, and delete `ARL-SES-Sender-Test` | Done 2026-12-08. Passed, cleaned up, verified gone |
 | Decision: one role per function (`ARL-SES-Sender-FirewallNotifier`, `ARL-SES-Sender-FirewallRemediator`) | Decided by John 2026-12-08 |
 | Rename the two monitoring roles in `firewall-monitoring.yaml` and show the change set before executing | Done 2026-12-08. Executed as `CT-GlobalAdmin`, `UPDATE_COMPLETE` |
-| Record the result here and in `centralized-ses-email-sending.md` item 10 | Done here. Item 10 still says the StackSet path is untested, which is true |
+| Record the result here and in `centralized-ses-email-sending.md` Section 4 | Done here. Section 4 still says the StackSet path is untested, which is true |
 | Test the remediator's new role and email with a real restart | Not done. Needs a restart of a firewall, so it waits for a real event or a planned one |
 | Test deploying Lambda-code-only changes with the SSO profile after the rename | Not done |

@@ -1,6 +1,6 @@
 # Shared Email Sending: Admin Guide
 
-Last updated: 2026-11-30 (send log removed)
+Last updated: 2026-12-22 (StackSets run from ARL-ITS)
 
 This guide is for the SysAdmin team and the Cloud Architect. Users read `../user-guide/shared-email-sending.md`. Design decisions and security evidence are in `../../govcloud/docs/centralized-ses-email-sending.md`.
 
@@ -32,6 +32,7 @@ You do not need to write code. You do need to be comfortable signing in to AWS a
 | **CloudFormation stack** | A set of AWS resources created from one template file and managed as a unit. |
 | **StackSet** | A CloudFormation feature that deploys one template as a stack into other accounts from a central account. |
 | **Stack instance** | The stack a StackSet creates in one account. |
+| **Delegated administrator** | A member account the organization allows to manage StackSets for the other accounts. Ours is `ARL-ITS`. |
 | **SES sandbox** | The default SES limit. A sandbox account can send only to addresses verified in that account. |
 
 ## Solution overview
@@ -59,9 +60,9 @@ The domain has no MX record, so replies bounce. Alerts should leave Reply-To bla
 
 ![Shared Email Sending deployment](images/shared-email-sending-deployment.png)
 
-You do all of the work in the `arlpsu-govcloud` account. You never sign in to the sending account.
+You create and deploy the StackSet in `ARL-ITS`, the delegated StackSets administrator. The one exception is attaching the optional SCP, which only the `arlpsu-govcloud` management account can do. You never sign in to the sending account.
 
-1. You create a StackSet in arlpsu-govcloud from the template `aws/govcloud/ses/ses-sender-role-stackset.yaml`. The StackSet holds the sender name and the From address.
+1. You create a StackSet in ARL-ITS from the template `aws/govcloud/ses/ses-sender-role-stackset.yaml`. The StackSet holds the sender name and the From address.
 2. You deploy the StackSet to the sending account. CloudFormation creates a stack instance there.
 3. The stack instance creates the role `ARL-SES-Sender-<name>`.
 
@@ -78,7 +79,8 @@ One StackSet makes one sender: one name and one From address. Another From addre
 
 ## Prerequisites
 
-- Access to `arlpsu-govcloud` (117021256943) with AdministratorAccess, through the AWS access portal.
+- Access to `ARL-ITS` (890884507059) with AdministratorAccess, through the AWS access portal. This is where you create and deploy StackSets.
+- Access to `arlpsu-govcloud` (117021256943) only if you attach the SCP (Step 6).
 - The 12-digit account ID of the sending account.
 - A short name for the role, using letters, numbers, and hyphens (up to 40 characters). The role becomes `ARL-SES-Sender-<name>`.
 - The one From address the role may use, at `aws.arl.psu.edu`, for example `alerts@aws.arl.psu.edu`.
@@ -92,7 +94,7 @@ Check that the sending account is in the organization and is not suspended. A St
 
 You do this once per sender. If the StackSet already exists, go to Step 2.
 
-1. Sign in to the AWS access portal and open the `arlpsu-govcloud` account.
+1. Sign in to the AWS access portal and open the `ARL-ITS` account.
 2. Set the Region selector to **US-West (us-gov-west-1)**.
 3. Open **CloudFormation** and choose **StackSets** in the left menu.
 4. Choose **Create StackSet**.
@@ -103,11 +105,16 @@ You do this once per sender. If the StackSet already exists, go to Step 2.
    - **SenderName**: the short name, for example `Alerts`.
    - **FromAddress**: the From address, for example `alerts@aws.arl.psu.edu`. The template rejects any address outside `aws.arl.psu.edu`.
 9. Choose **Next**.
-10. Under **Capabilities**, check the box that says CloudFormation might create IAM resources with custom names. The template creates a named IAM role, so this is required.
-11. Under **Auto-deployment**, choose **Deactivated**. We add accounts one at a time on purpose.
-12. Choose **Next**, then **Submit**.
+10. On the **Configure StackSet options** page, under **Execution configuration**, choose **Active**.
+11. Under **Capabilities**, check the box that says CloudFormation might create IAM resources. The template creates a named IAM role, so this is required.
+12. Choose **Next**.
+13. On the **Set deployment options** page, under **Automatic deployment**, choose **Deactivated**. We add accounts one at a time on purpose.
+14. This page also asks for **Deployment targets**. Enter the same targets as Step 2 (OU `r-tgcj`, account filter **Intersection**, the sending account's ID, Region **US GovCloud (US-West)**). That deploys the first account as part of creating the StackSet, and Step 2 is then already done. Leave the targets for Step 2 if the wizard lets you continue without them.
+15. Choose **Next**, review, and choose **Submit** (some console versions label it **Create StackSet**).
 
-This only saves the template and parameters. Nothing is created in any account yet.
+You sign in to `ARL-ITS` for all of this. The console has no separate "delegated administrator" option in this wizard. AWS stores the StackSet in the management account and runs its operations from there, so the StackSet is also visible from `arlpsu-govcloud`.
+
+Steps 10 and 13 to 15 come from the AWS documentation for service-managed StackSets. They have not been walked through in the console yet.
 
 ### Step 2: Deploy it to the sending account
 
@@ -154,7 +161,7 @@ Attach `ARL-Deny-SES-Send-Except-Approved` only after the sender role exists. If
 
 ### Step 7: Log the change
 
-Every write above changes AWS. Add an entry to Section 10 of the design doc (`../../govcloud/docs/centralized-ses-email-sending.md`) in the same format as the existing entries. Include the account, the StackSet name, the From address, and the date.
+Every write above changes AWS. Add an entry to the change log (`../../govcloud/docs/centralized-ses-email-sending-change-log.md`) in the same format as the existing entries. Include the account, the StackSet name, the From address, and the date.
 
 ## Operations
 
@@ -175,7 +182,7 @@ CloudFormation updates every instance. Changing `SenderName` renames the role, w
 
 ### Remove a sending account
 
-1. Sign in to `arlpsu-govcloud`, Region US-West, and open the StackSet.
+1. Sign in to `ARL-ITS`, Region US-West, and open the StackSet.
 2. Choose **Actions**, then **Delete stacks from StackSet**.
 3. Use the same targets as the deploy: **Deploy to organizational units**, OU `r-tgcj`, account filter **Intersection**, the account ID, Region **US GovCloud (US-West)**. Leave **Retain stacks** unchecked.
 4. Wait for the instance to disappear from the **Stack instances** tab.
@@ -210,7 +217,7 @@ We built one and dropped it on 2026-11-30. It logged only senders who named a co
 
 ### Do not edit the stack in the sending account
 
-CloudFormation lets you start an update on a StackSet-owned stack from inside the sending account. It fails, and the stack ends up in `UPDATE_ROLLBACK_FAILED` while the StackSet still looks healthy. The role is not changed. If this happens, delete the stack instance from `arlpsu-govcloud` (see Remove a sending account), and deploy it again.
+CloudFormation lets you start an update on a StackSet-owned stack from inside the sending account. It fails, and the stack ends up in `UPDATE_ROLLBACK_FAILED` while the StackSet still looks healthy. The role is not changed. If this happens, delete the stack instance from `ARL-ITS` (see Remove a sending account), and deploy it again.
 
 ## Troubleshooting
 
@@ -232,13 +239,15 @@ CloudFormation lets you start an update on a StackSet-owned stack from inside th
 
 Everything above can be done from a terminal. These commands were run against GovCloud on 2026-11-29. Run them one at a time.
 
-First sign in: `! aws sso login --profile arlpsu-govcloud`. The commands below are for Git Bash from the repository root. Always pass `--profile`, because the default profile has no credentials.
+First sign in: `! aws sso login --profile arlpsu-govcloud`. One GovCloud login covers every account. The commands below are for Git Bash from the repository root. Always pass `--profile`, because the default profile has no credentials. StackSet commands use the `arl-its-govcloud` profile with `--call-as DELEGATED_ADMIN`. The SCP commands use `arlpsu-govcloud`.
+
+The create, deploy, check, and remove StackSet commands below were run from `arl-its-govcloud` on 2026-12-22 and worked. The change-parameters command was not run from there.
 
 ### Create the StackSet and deploy to an account
 
 ```
-aws cloudformation create-stack-set --stack-set-name ARL-SES-Sender-Alerts --template-body file://aws/govcloud/ses/ses-sender-role-stackset.yaml --parameters ParameterKey=SenderName,ParameterValue=Alerts ParameterKey=FromAddress,ParameterValue=alerts@aws.arl.psu.edu --capabilities CAPABILITY_NAMED_IAM --permission-model SERVICE_MANAGED --auto-deployment Enabled=false --profile arlpsu-govcloud --region us-gov-west-1
-aws cloudformation create-stack-instances --stack-set-name ARL-SES-Sender-Alerts --deployment-targets OrganizationalUnitIds=r-tgcj,Accounts=<ACCOUNT_ID>,AccountFilterType=INTERSECTION --regions us-gov-west-1 --profile arlpsu-govcloud --region us-gov-west-1
+aws cloudformation create-stack-set --stack-set-name ARL-SES-Sender-Alerts --template-body file://aws/govcloud/ses/ses-sender-role-stackset.yaml --parameters ParameterKey=SenderName,ParameterValue=Alerts ParameterKey=FromAddress,ParameterValue=alerts@aws.arl.psu.edu --capabilities CAPABILITY_NAMED_IAM --permission-model SERVICE_MANAGED --auto-deployment Enabled=false --call-as DELEGATED_ADMIN --profile arl-its-govcloud --region us-gov-west-1
+aws cloudformation create-stack-instances --stack-set-name ARL-SES-Sender-Alerts --deployment-targets OrganizationalUnitIds=r-tgcj,Accounts=<ACCOUNT_ID>,AccountFilterType=INTERSECTION --regions us-gov-west-1 --call-as DELEGATED_ADMIN --profile arl-its-govcloud --region us-gov-west-1
 ```
 
 `r-tgcj` is the organization root. `AccountFilterType=INTERSECTION` limits the deployment to the account you list.
@@ -246,7 +255,7 @@ aws cloudformation create-stack-instances --stack-set-name ARL-SES-Sender-Alerts
 ### Check progress
 
 ```
-aws cloudformation list-stack-instances --stack-set-name ARL-SES-Sender-Alerts --profile arlpsu-govcloud --region us-gov-west-1
+aws cloudformation list-stack-instances --stack-set-name ARL-SES-Sender-Alerts --call-as DELEGATED_ADMIN --profile arl-its-govcloud --region us-gov-west-1
 ```
 
 Look for `"Status": "CURRENT"`.
@@ -254,8 +263,8 @@ Look for `"Status": "CURRENT"`.
 ### Remove an account and the StackSet
 
 ```
-aws cloudformation delete-stack-instances --stack-set-name ARL-SES-Sender-Alerts --deployment-targets OrganizationalUnitIds=r-tgcj,Accounts=<ACCOUNT_ID>,AccountFilterType=INTERSECTION --regions us-gov-west-1 --no-retain-stacks --profile arlpsu-govcloud --region us-gov-west-1
-aws cloudformation delete-stack-set --stack-set-name ARL-SES-Sender-Alerts --profile arlpsu-govcloud --region us-gov-west-1
+aws cloudformation delete-stack-instances --stack-set-name ARL-SES-Sender-Alerts --deployment-targets OrganizationalUnitIds=r-tgcj,Accounts=<ACCOUNT_ID>,AccountFilterType=INTERSECTION --regions us-gov-west-1 --no-retain-stacks --call-as DELEGATED_ADMIN --profile arl-its-govcloud --region us-gov-west-1
+aws cloudformation delete-stack-set --stack-set-name ARL-SES-Sender-Alerts --call-as DELEGATED_ADMIN --profile arl-its-govcloud --region us-gov-west-1
 ```
 
 ### Attach or detach the SCP
@@ -294,7 +303,7 @@ Assume the sender role in the sending account, then send. The command is in the 
 ### Change a StackSet's parameters
 
 ```
-aws cloudformation update-stack-set --stack-set-name ARL-SES-Sender-Alerts --use-previous-template --parameters ParameterKey=SenderName,UsePreviousValue=true ParameterKey=FromAddress,ParameterValue=alerts2@aws.arl.psu.edu --capabilities CAPABILITY_NAMED_IAM --profile arlpsu-govcloud --region us-gov-west-1
+aws cloudformation update-stack-set --stack-set-name ARL-SES-Sender-Alerts --use-previous-template --parameters ParameterKey=SenderName,UsePreviousValue=true ParameterKey=FromAddress,ParameterValue=alerts2@aws.arl.psu.edu --capabilities CAPABILITY_NAMED_IAM --call-as DELEGATED_ADMIN --profile arl-its-govcloud --region us-gov-west-1
 ```
 
 This command was not run in testing. The update was tested only through the SSM parameter test StackSet, not this template.
@@ -329,6 +338,7 @@ Remove `-WhatIf` and answer the prompt to run it. A role created this way is not
 | Unapproved role denied | Tested. Not known whether the identity policy or the SCP did it |
 | `ses:FromAddress` lock | Tested 2026-11-29. A wrong From is denied for `SendEmail` and `SendRawEmail`. Raw messages with a different header From were accepted, but the recipient's inbox showed the envelope From, so SES replaced the header. Checked in Outlook only |
 | StackSet deploy and update (CLI) | Deployed to ARL-ITS-Sandbox, updated (`update-stack-set` changed the From address and the role condition), and removed on 2026-11-29. IAM changes to the deployed role from the sandbox admin were all denied |
+| StackSet from ARL-ITS (delegated administrator), CLI | Tested 2026-12-22 in ARL-ITS-Sandbox: create, deploy, send as the role, wrong From denied, SSO administrator edit and delete denied, remove, delete. `update-stack-set` from ARL-ITS was not run |
 | StackSet in the console | **Not yet walked through.** Steps are written from the CLI test and the CloudFormation console layout. Screen labels may differ. Correct this guide the first time you use it |
 | Drift detection, per-account parameter overrides, a second account | Not tested |
 | Scripts | Run live in ARL-ITS-Sandbox, including `-DetachScp` (2026-11-29). The SCP was re-attached afterward |
@@ -342,7 +352,7 @@ Until production access is sorted out, a sending account can send only to recipi
 
 ## Known gaps
 
-The design doc, Section 9, has the full list. The ones that matter to operators:
+The design doc, Section 6, has the full list. The ones that matter to operators:
 
 - Production access per account.
 - Sending an attachment. SES `SendEmail` accepts an attachments list (shown in the CLI help), and the role policy allows it, but no attachment has been sent yet.
