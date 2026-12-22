@@ -8,7 +8,7 @@ This file is for the person who changes the code. Operators use `../README.md`. 
 
 | Path | Content |
 |---|---|
-| `lions-storage.yaml` | Storage stack: the landing bucket and its policy |
+| `lions-storage.yaml` | Storage stack: the landing bucket, its policy, and the incomplete upload rule |
 | `lions-consumer.yaml` | Consumer stack: functions, schedule, secret, alarms, dashboard |
 | `lambda/` | The consumer function. Entry point is `handler.lambda_handler` |
 | `notifier/` | The notifier function. Entry point is `alert_handler.lambda_handler`. Email layouts are in `notifier/templates/` |
@@ -66,6 +66,7 @@ The consumer writes one JSON object on each log line. Powertools sets the fields
 | `message_near_dead_letter_limit` | WARNING | `message_id`, `receive_count` | One more failed try and the source moves the message to its dead-letter queue |
 | `message_failed` | ERROR | `message_id`, `receive_count`, `category`, `error`, `key`, `version` | A message failed. It stays in the queue |
 | `run_failed` | ERROR | `category`, `error` | The whole run failed. No file is named |
+| `run_stopped_every_message_failed` | WARNING | `messages_failed` | Every message in a batch failed. The run received no more |
 | `delete_message_failed` | ERROR | `entry_id`, `code` | The queue did not delete a message |
 
 `category` is one of `source_key_rejected`, `source_unreachable`, `destination_denied`, or `other`.
@@ -91,6 +92,8 @@ The consumer reads its settings from environment variables that the stack sets (
 ## Behavior to know
 
 - The consumer receives a new batch only when at least 320 seconds remain (300 plus the 20-second poll). A message that cannot finish uses up one of its tries.
+- A run stops when every message in a batch fails. `run_finished` is still written.
+- The source S3 client uses the regional hostname in `us-east-1`. The firewall rule allows only that name. `tests/test_handler.py` checks it.
 - The destination key is the source key. The consumer stores the source version and modified time as object metadata. It skips a file when the destination copy has the same or a newer modified time.
 - The consumer never calls `DeleteObject` on the source bucket.
 - `MessagesFailed` counts failed messages, not files.

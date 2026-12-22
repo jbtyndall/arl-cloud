@@ -1,6 +1,7 @@
 RUN_STARTED = "run_started"
 RUN_FINISHED = "run_finished"
 RUN_FAILED = "run_failed"
+RUN_STOPPED_EVERY_MESSAGE_FAILED = "run_stopped_every_message_failed"
 FILE_SAVED = "file_saved"
 FILE_SKIPPED = "file_skipped"
 MESSAGE_FAILED = "message_failed"

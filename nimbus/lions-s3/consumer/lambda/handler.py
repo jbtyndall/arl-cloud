@@ -21,7 +21,7 @@ CLIENT_CONFIG = Config(
     read_timeout=READ_TIMEOUT_SECONDS,
 )
 SOURCE_S3_CLIENT_CONFIG = CLIENT_CONFIG.merge(
-    Config(signature_version="s3v4", s3={"addressing_style": "virtual"})
+    Config(signature_version="s3v4", s3={"addressing_style": "virtual", "us_east_1_regional_endpoint": "regional"})
 )
 MILLISECONDS_PER_SECOND = 1000
 

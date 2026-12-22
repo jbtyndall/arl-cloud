@@ -11,6 +11,11 @@ Parameters:
     Default: Enabled
     AllowedValues: [Enabled, Suspended]
     Description: Enabled keeps every version. Suspended stops versioning
+  LandingBucketIncompleteUploadDays:
+    Type: Number
+    Default: 7
+    MinValue: 1
+    Description: Days before S3 removes incomplete uploads
   LandingBucketKmsKeyArn:
     Type: String
     Default: ""
@@ -47,6 +52,12 @@ Resources:
         RestrictPublicBuckets: true
       VersioningConfiguration:
         Status: !Ref LandingBucketVersioning
+      LifecycleConfiguration:
+        Rules:
+          - Id: remove-incomplete-uploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: !Ref LandingBucketIncompleteUploadDays
       BucketEncryption:
         ServerSideEncryptionConfiguration:
           - BucketKeyEnabled: !If [UseKms, true, !Ref "AWS::NoValue"]

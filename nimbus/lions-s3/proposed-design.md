@@ -2,7 +2,7 @@
 
 Last updated: 2026-12-22
 
-Status: both stacks are deployed (2026-12-22): `lions-storage` and `lions-consumer`. 66 tests pass. The schedule is off (`ConsumerScheduleState=DISABLED`). The LIONS key is saved in the secret. The first consumer run has not happened. The NETM egress rule (IT-235152) is approved.
+Status: both stacks are deployed (2026-12-22): `lions-storage` and `lions-consumer`. 69 tests pass. The schedule is off (`ConsumerScheduleState=DISABLED`). The LIONS key is saved in the secret. The first consumer run has not happened. The NETM egress rule (IT-235152) is approved.
 
 ![Architecture](lions-s3-consumer.png)
 
@@ -33,7 +33,7 @@ Two CloudFormation stacks in the Nimbus account (663684808208, `us-gov-west-1`).
 
 | Resource | Type | Detail |
 |---|---|---|
-| `LandingBucket` | S3 bucket | Name from `LandingBucketName`. Account regional namespace. Versioning on. SSE-S3 or KMS. Block Public Access on. Access logging on. `Retain` on delete. No lifecycle rules |
+| `LandingBucket` | S3 bucket | Name from `LandingBucketName`. Account regional namespace. Versioning on. SSE-S3 or KMS. Block Public Access on. Access logging on. `Retain` on delete. One lifecycle rule removes incomplete uploads. No saved file expires |
 | `LandingBucketPolicy` | Bucket policy | Denies requests that do not use TLS |
 
 ### Consumer stack (`lions-consumer.yaml`, stack `lions-consumer`)
@@ -108,6 +108,7 @@ The sender address (`alerts@aws.arl.psu.edu`), the sender role (`ARL-SES-Sender-
 | `LandingBucketName` | none | Landing bucket name. Must end with `-<account ID>-<Region>-an` |
 | `LandingBucketVersioning` | `Enabled` | `Enabled` keeps every version. `Suspended` stops versioning |
 | `LandingBucketKmsKeyArn` | empty | KMS key. Empty uses SSE-S3 |
+| `LandingBucketIncompleteUploadDays` | `7` | Days before S3 removes incomplete uploads |
 | `AccessLogBucketName` | `arl-local-s3-access-logs-663684808208-us-gov-west-1` | Bucket for S3 access logs of the landing bucket. Empty turns logging off |
 
 ## The alarms
@@ -116,7 +117,7 @@ The sender address (`alerts@aws.arl.psu.edu`), the sender role (`ARL-SES-Sender-
 |---|---|
 | `lions-failures` | A file fails to copy, or a whole run fails, in one 5-minute period. It clears after `AlertsFailureQuietPeriods` periods with no failure |
 | `lions-old-messages` | The oldest message the consumer received is older than `AlertsMessageAgeHours` |
-| `lions-stalled` | The queue has messages and no file was saved for `AlertsStalledHours` hours in a row, or the consumer did not run |
+| `lions-stalled` | The queue has messages and no file was saved for `AlertsStalledHours` hours in a row. It does not detect a consumer that does not run (see "Not yet verified") |
 
 Each alarm also sends a second email when it clears.
 
@@ -131,9 +132,9 @@ Each alarm also sends a second email when it clears.
 - **Duplicates.** Delivery is at least once. The backfill sends some events twice. The landing key is the file key. The Lambda records the source modified time on each saved file. It skips a file when the landing bucket already holds the same or a newer version. A late old version cannot overwrite a newer one. Two workers on the same message write the same file twice. The second write replaces the first with the same content.
 - **Older versions.** An old version that arrives after a newer one is skipped. It never reaches the landing bucket. Only the newest version of a key is guaranteed.
 - **Test messages.** The Lambda deletes `s3:TestEvent` messages without processing them.
-- **Dead-letter limit.** A message that fails 5 times goes to the LIONS dead-letter queue. Nimbus cannot redrive it. A failing message is received again about every 15 minutes, so it reaches the limit in about 1 hour. The Lambda logs a warning at the fourth receive. It uses short network timeouts. It stops a run before the Lambda time limit. It receives a new batch only when at least 320 seconds remain (300 plus the 20-second poll). A firewall stall does not use up receives.
+- **Dead-letter limit.** A message that fails 5 times goes to the LIONS dead-letter queue. Nimbus cannot redrive it. A failing message is received again about every 15 minutes, so it reaches the limit in about 1 hour. The Lambda logs a warning at the fourth receive. It uses short network timeouts. It stops a run before the Lambda time limit. It receives a new batch only when at least 320 seconds remain (300 plus the 20-second poll). A run stops when every message in a batch fails, so a fault that affects all files uses few receives. A small queue can still reach the limit in about 1 hour.
 - **Alarms.** LIONS alerts only on its dead-letter queue. Nimbus watches its own signals: Lambda errors, file failures, no file saved, and the age of the oldest message. The Lambda reads the age from each message sent time. The queue depth comes from `GetQueueAttributes`.
-- **Log format.** The consumer writes one JSON object per log line. The notifier reads the fields by name. A test (`tests/test_log_contract.py`) runs the real consumer and the real notifier reader together, so a field rename breaks a test and not an alert. The logs and metrics use AWS Lambda Powertools. The notifier's CloudWatch filter is a JSON pattern on the `message` field. Nobody has tested that pattern with `aws logs test-metric-filter` since the change.
+- **Log format.** The consumer writes one JSON object per log line. The notifier reads the fields by name. A test (`tests/test_log_contract.py`) runs the real consumer and the real notifier reader together, so a field rename breaks a test and not an alert. The logs and metrics use AWS Lambda Powertools. The notifier's CloudWatch filter is a JSON pattern on the `message` field. The pattern passed `aws logs test-metric-filter` on sample lines (2026-12-22).
 - **Dashboard.** The dashboard `lions` shows files saved in 24 hours, files waiting, the oldest waiting message, the LIONS key age, files saved and skipped and messages that failed, over time, consumer runs and errors, and the alarm status. Use it to follow the backfill.
 - **Key rotation.** Every 90 days. Next by 2027-03-21. LIONS sends the new key. The operator updates the secret. There is no code change.
 - **Cleanup at the end.** Delete the stack, the secret, and the `lions-consumer` profile on John's workstation. The landing bucket stays, because the stack retains it.
@@ -165,7 +166,9 @@ Each alarm also sends a second email when it clears.
 |---|---|
 | Delete files from the LIONS bucket after copying? | No (2026-12-21) |
 | Landing bucket versioning | On by default. Parameter `LandingBucketVersioning` |
-| Retention on the landing bucket | None (2026-12-22). The template has no lifecycle rules |
+| Retention on the landing bucket | None (2026-12-22). The only lifecycle rule removes incomplete uploads |
+| Run stops on a fully failed batch | Yes (2026-12-22). This protects messages from the LIONS dead-letter queue |
+| S3 hostname for LIONS | Regional (`s3.us-east-1.amazonaws.com`), because the firewall rule allows only that name (2026-12-22) |
 | Who reads the data after it lands | Anyone in the Nimbus account, through IAM. No bucket policy beyond TLS-only (2026-12-22) |
 | Older versions that arrive late | Dropped. The landing bucket keeps the newest data for each key (2026-12-22) |
 | CUI and FIPS endpoints | The files are not CUI. FIPS endpoints are not needed. SSE-S3 stays (2026-12-22) |
@@ -186,13 +189,17 @@ Each alarm also sends a second email when it clears.
 
 ## Not yet verified
 
+- Fixed in code, not deployed (2026-12-22): the S3 hostname, the stop on a fully failed batch, `s3:AbortMultipartUpload`, and the incomplete upload rule. Tests check the hostname and the stop.
+- **Open problem (found 2026-12-22):** `lions-stalled` does not detect a consumer that does not run. The alarm read `0.0` for hours with no run, so `TreatMissingData: breaching` never applies.
+- **Open problem (found 2026-12-22):** a new alarm that goes to `OK` sends a `[RESOLVED]` email. Three were sent after the deploy.
+- Verified 2026-12-22: the notifier runs on Python 3.14 in GovCloud and sends email through the shared SES identity.
 - The firewall path from the Nimbus VPC. The 2026-12-18 test from the sandbox VPC was reset by the firewall (see `poc-results.md`). The rule is approved and in place (confirmed by John, 2026-12-22).
 - Verified 2026-12-22: both stacks deploy. The `account-regional` bucket setting works. Python 3.14 is accepted for both functions. CloudWatch accepted the dashboard and the three alarms. Both notifier filter patterns work in `aws logs test-metric-filter` on hand-written sample lines.
 - Not verified: the alarm metric math and the dashboard with real data.
 - Uploading a streamed file to the landing bucket with the real boto3 client. The unit tests use fake clients. The source-side calls were tested against the real LIONS bucket.
 - The Secrets Manager and S3 endpoints in the Nimbus VPC. Read on 2026-12-22: the Secrets Manager endpoint security group allows TCP 443 from `10.251.81.0/24` and `10.251.84.0/24`. That covers all three consumer subnets. A real call has not been made.
-- A real alert email from the stack. The sender role trusts the whole Nimbus account, so the notifier can assume it. No email has been sent from the stack.
-- The new libraries (Powertools, Jinja2, and tzdata). The install commands are in `README.md`, "Deploy". They built a Linux package set on 2026-12-22 on a workstation, and the zips (2.4 MB and 3.2 MB) deployed. Nobody has run the packaged code in Lambda. Nobody has checked that Powertools imports and works on Python 3.14 in GovCloud.
+- An alert email for a real problem. Only the three `[RESOLVED]` emails from the alarm start have been sent.
+- The new libraries (Powertools, Jinja2, and tzdata). The install commands are in `README.md`, "Deploy". They built a Linux package set on 2026-12-22 on a workstation, and the zips (2.4 MB and 3.2 MB) deployed. The notifier package runs in Lambda. The consumer package has not run.
 - The metrics now carry the dimension `service`, because Powertools adds it. The alarms and dashboard use it. They have never run in AWS.
 - The first deploy must use `ConsumerScheduleState=DISABLED`. The stack creates the secret empty. An enabled schedule would fail every run until the secret is set.
 

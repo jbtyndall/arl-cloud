@@ -254,6 +254,7 @@ Resources:
                 Action:
                   - s3:GetObject
                   - s3:PutObject
+                  - s3:AbortMultipartUpload
                 Resource: !Sub "arn:${AWS::Partition}:s3:::${LandingBucketName}/*"
               - !If
                 - UseKms

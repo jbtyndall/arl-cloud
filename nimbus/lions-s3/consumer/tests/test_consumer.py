@@ -99,6 +99,26 @@ class ConsumerRunTests(unittest.TestCase):
         consumer.run(lambda: 900)
         self.assertEqual(queue.receive_message.call_count, 1)
 
+    def test_stops_when_every_message_in_a_batch_fails(self):
+        def copy(source_file):
+            raise RuntimeError("boom")
+
+        consumer, queue, _ = build_consumer([[message("1"), message("2")], [message("3")]], copy)
+        summary = consumer.run(lambda: 900)
+        self.assertEqual(queue.receive_message.call_count, 1)
+        self.assertEqual(summary.messages_failed, 2)
+
+    def test_continues_when_one_message_in_a_batch_succeeds(self):
+        def copy(source_file):
+            if source_file.key == "bad.zip":
+                raise RuntimeError("boom")
+            return CopyResult.SAVED
+
+        batches = [[message("1", key="bad.zip"), message("2", key="good.zip")], [message("3", key="good.zip")]]
+        consumer, _, _ = build_consumer(batches, copy)
+        summary = consumer.run(lambda: 900)
+        self.assertEqual(summary.files_saved, 2)
+
     def test_records_the_oldest_message_age(self):
         consumer, _, _ = build_consumer([[message("1")]])
         summary = consumer.run(lambda: 900)

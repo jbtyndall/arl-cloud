@@ -46,6 +46,9 @@ class Consumer:
                 outcomes = list(pool.map(self._handle_message, messages))
                 self._add_outcomes(summary, outcomes)
                 self._delete_succeeded(summary, outcomes)
+                if not any(outcome.succeeded for outcome in outcomes):
+                    logger.warning(log_events.RUN_STOPPED_EVERY_MESSAGE_FAILED, messages_failed=len(outcomes))
+                    break
 
         logger.info(
             log_events.RUN_FINISHED,

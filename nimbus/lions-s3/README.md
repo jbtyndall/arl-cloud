@@ -25,7 +25,7 @@ LIONS is an outside system in commercial AWS. It writes data files to its own S3
 4. The consumer downloads that file from the LIONS bucket.
 5. The consumer saves the file in the Nimbus landing bucket and checks the size.
 6. The consumer deletes the queue message only after the file is saved.
-7. If a file fails, the message stays in the queue. A later run tries again.
+7. If a file fails, the message stays in the queue. A later run tries again. If every file in a batch fails, the run stops.
 8. An alarm starts the notifier program when the copy fails, falls behind, or stops.
 9. The notifier sends an email through the shared ARL email service.
 
@@ -94,7 +94,7 @@ Each alarm sends an email from `alerts@aws.arl.psu.edu`. It sends a second email
 |---|---|---|
 | `lions-failures` | A file failed to copy, or a whole run failed | Read the email. It names each file and the reason. See "Problems and fixes" below |
 | `lions-old-messages` | A message has waited more than 120 hours (5 days) | LIONS deletes old file versions after 7 days. Find out why the copy is behind. Fix it. Tell LIONS if files may be lost |
-| `lions-stalled` | No file was saved for 6 hours while messages are waiting, or the consumer did not run | Check that the schedule is on, the key in the secret is current, and the firewall allows LIONS |
+| `lions-stalled` | No file was saved for 6 hours while messages are waiting. It does not detect a consumer that does not run | Check that the schedule is on, the key in the secret is current, and the firewall allows LIONS |
 
 LIONS puts a message in its dead-letter queue after 5 failed tries. Nimbus cannot get it back. A failing file reaches that limit in about 1 hour. Fix the cause when the first email arrives.
 
@@ -106,7 +106,7 @@ LIONS puts a message in its dead-letter queue after 5 failed tries. Nimbus canno
 | The email says the LIONS key was rejected | LIONS changed the key. Ask LIONS for the new key. Update the secret |
 | The email says LIONS could not be reached | The network or firewall is blocking the connection. Ask NETM |
 | The email says the landing bucket denied access | A permission changed on the landing bucket or its encryption key. Check the bucket policy |
-| Messages pile up but nothing fails | The schedule is off, or runs do not start. Check the rule `lions-schedule` |
+| Messages pile up but nothing fails | The schedule is off, or runs do not start. No alarm detects this today. Check the rule `lions-schedule` |
 | A file in the bucket is older than expected | By design. The consumer never replaces a newer version with an older one |
 | No alert email arrives | Open the log group `/aws/lambda/lions-notifier`. An `alert_email_failed` line names the error |
 
@@ -157,7 +157,7 @@ To resume, run this command.
 aws events enable-rule --name lions-schedule --profile <profile> --region us-gov-west-1
 ```
 
-A pause longer than 6 hours sends a `lions-stalled` email. This is expected. The next stack update puts the rule back to its template value.
+A pause sends no email. The next stack update puts the rule back to its template value.
 
 ### Change the alert recipients
 
@@ -178,6 +178,8 @@ The firewall rule allows only `10.251.81.0/24` and `10.251.84.0/24`. Ask NETM to
 ### Turn versioning on or off
 
 The landing bucket keeps every saved version of a file when `LandingBucketVersioning` is `Enabled` (the default). Set it to `Suspended` in the storage stack to stop. Versions that already exist stay.
+
+S3 removes incomplete uploads after 7 days (`LandingBucketIncompleteUploadDays` in the storage stack). No saved file expires.
 
 ## Deploy
 
