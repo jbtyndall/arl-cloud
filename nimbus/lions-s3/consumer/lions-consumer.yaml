@@ -34,12 +34,17 @@ Parameters:
     Description: Subnets the Lambda runs in.
   LandingBucketName:
     Type: String
-    Description: Name of the landing bucket the stack creates.
+    AllowedPattern: "^[a-z0-9][a-z0-9-]*-[0-9]{12}-us-gov-(west|east)-1-an$"
+    Description: Name of the landing bucket the stack creates. It is created in the account regional namespace, so it must end with -<account ID>-<Region>-an.
   LandingBucketVersioning:
     Type: String
     Default: Enabled
     AllowedValues: [Enabled, Suspended]
     Description: Enabled keeps every version when the partner rewrites a file.
+  AccessLogBucketName:
+    Type: String
+    Default: arl-local-s3-access-logs-663684808208-us-gov-west-1
+    Description: Bucket that receives S3 access logs for the landing bucket. It must be in this Region. Leave empty to turn access logging off.
   LandingBucketKmsKeyArn:
     Type: String
     Default: ""
@@ -122,6 +127,12 @@ Parameters:
     MinValue: 1
     MaxValue: 24
     Description: Alarm if no file is saved for this many hours while the queue is not empty.
+  FailureAlarmQuietPeriods:
+    Type: Number
+    Default: 12
+    MinValue: 1
+    MaxValue: 24
+    Description: Number of 5-minute periods with no failure before the failures alarm clears. 12 is one hour. A failing file is retried about every 15 to 20 minutes, so a short value sends false "resolved" emails.
   PermissionsBoundaryArn:
     Type: String
     Default: ""
@@ -129,6 +140,7 @@ Parameters:
 
 Conditions:
   UseKms: !Not [!Equals [!Ref LandingBucketKmsKeyArn, ""]]
+  UseAccessLogs: !Not [!Equals [!Ref AccessLogBucketName, ""]]
   UseBoundary: !Not [!Equals [!Ref PermissionsBoundaryArn, ""]]
 
 Resources:
@@ -138,6 +150,12 @@ Resources:
     UpdateReplacePolicy: Retain
     Properties:
       BucketName: !Ref LandingBucketName
+      BucketNamespace: account-regional
+      LoggingConfiguration: !If
+        - UseAccessLogs
+        - DestinationBucketName: !Ref AccessLogBucketName
+          LogFilePrefix: !Sub "${LandingBucketName}/"
+        - !Ref "AWS::NoValue"
       OwnershipControls:
         Rules:
           - ObjectOwnership: BucketOwnerEnforced
@@ -398,7 +416,8 @@ Resources:
       AlarmDescription: A file failed to copy, or the whole run failed. Check the consumer log group for action=copy_failed or an error.
       ComparisonOperator: GreaterThanOrEqualToThreshold
       Threshold: 1
-      EvaluationPeriods: 1
+      EvaluationPeriods: !Ref FailureAlarmQuietPeriods
+      DatapointsToAlarm: 1
       TreatMissingData: notBreaching
       AlarmActions:
         - !Ref AlarmTopic
@@ -414,7 +433,7 @@ Resources:
               Dimensions:
                 - Name: FunctionName
                   Value: !Ref ConsumerFunction
-            Period: 900
+            Period: 300
             Stat: Sum
         - Id: fileFailures
           ReturnData: false
@@ -422,7 +441,7 @@ Resources:
             Metric:
               Namespace: !Sub "${ResourcePrefix}/consumer"
               MetricName: FilesFailed
-            Period: 900
+            Period: 300
             Stat: Sum
         - Id: failures
           Expression: FILL(runErrors, 0) + FILL(fileFailures, 0)

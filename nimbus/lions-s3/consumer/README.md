@@ -4,7 +4,7 @@ Last updated: 2026-12-22
 
 Status: built and tested locally. **Not deployed.** Design and diagram: `../proposed-design.md`.
 
-Alert emails (2026-12-22): the notifier Lambda, the failure logging, and the template changes are built and the 54 local tests pass. **The consumer stack is not deployed.** The `ARL-SES-Sender-Alerts` role now exists in the Nimbus account (663684808208). The StackSet `ARL-SES-Sender-Alerts` in ARL-ITS deployed it on 2026-12-22. See `aws/govcloud/docs/centralized-ses-email-sending.md`. `jbt8@arl.psu.edu` is a verified SES recipient in Nimbus. Still undecided: the packaging bucket, the subnet, and the landing bucket name.
+Alert emails (2026-12-22): the notifier Lambda, the failure logging, and the template changes are built and the 54 local tests pass. **The consumer stack is not deployed.** The `ARL-SES-Sender-Alerts` role now exists in the Nimbus account (663684808208). The StackSet `ARL-SES-Sender-Alerts` in ARL-ITS deployed it on 2026-12-22. See `aws/govcloud/docs/centralized-ses-email-sending.md`. `jbt8@arl.psu.edu` is a verified SES recipient in Nimbus. The packaging bucket `lions-packaging-663684808208-us-gov-west-1-an` was created on 2026-12-22 in the Nimbus account (Block Public Access on, SSE-S3, versioning off, TLS-only policy, 30-day expiry). The landing bucket name is `lions-landing-663684808208-us-gov-west-1-an` (decided 2026-12-22, account regional namespace, no retention rules). The Lambda runs in all three Nimbus subnets (1a, 1b, and 1c), set on 2026-12-22. They sit inside the two /24 ranges NETM allowed in IT-235152. Nothing is undecided for the first deploy.
 
 ## What it does
 
@@ -47,6 +47,14 @@ aws events enable-rule --name lions-schedule --profile <profile> --region us-gov
 
 This makes the stack differ from its template until the next stack update. A pause longer than the stalled-alarm window (6 hours by default) raises the stalled alarm. That is expected.
 
+## Change the subnet
+
+The subnet is the stack parameter `SubnetIds`. It has no default. Pass it on every deploy. Today it holds all three subnets: `subnet-07d8abc9b9777c2d0` (`10.251.81.0/25`, 1a), `subnet-0c372148b9a502c63` (`10.251.81.128/25`, 1b), and `subnet-0f563198031fa7f8e` (`10.251.84.0/25`, 1c). Using several zones keeps the consumer running if one zone fails.
+
+1. Ask NETM to allow the new subnet's range through the firewall first. The rule covers `10.251.81.0/24` and `10.251.84.0/24` only. A subnet outside it cannot reach LIONS, and the stalled alarm fires.
+2. Run the deploy command in the Deploy section again, with the new subnet ID in `SubnetIds`. You can pass several IDs, separated by commas.
+3. Watch the log group `/aws/lambda/lions-consumer` for the next run.
+
 ## Alarms
 
 Each alarm sends a plain-language HTML email from `alerts@aws.arl.psu.edu` to the `AlertToAddress` given at deploy time, and sends a second email when it clears. The email lists the failed files and the reason, so nobody needs to open the logs.
@@ -61,7 +69,7 @@ If an alert email does not arrive, open the log group `/aws/lambda/lions-notifie
 
 | Alarm | Means | What to check |
 |---|---|---|
-| `lions-failures` | A file failed to copy, or a whole run failed | The email names each file and the reason. If it does not, open the log group `/aws/lambda/lions-consumer` and search for `copy_failed` or `run_failed` |
+| `lions-failures` | A file failed to copy, or a whole run failed | The email names each file and the reason. If it does not, open the log group `/aws/lambda/lions-consumer` and search for `copy_failed` or `run_failed`. The alarm clears only after 1 hour with no failure (`FailureAlarmQuietPeriods`), so a "resolved" email means the problem is gone |
 | `lions-old-messages` | A message has waited over 120 hours (5 days) | The partner deletes old file versions after 7 days. Find out why the consumer is behind, fix it, and tell the partner if files may have been lost |
 | `lions-stalled` | Nothing was saved for 6 hours while messages are waiting, or the consumer did not run | Check the schedule is enabled, the key in the secret is current, and the firewall still allows the partner. See the log group |
 
@@ -92,18 +100,20 @@ Log lines are `key=value`. Useful ones:
 
 ## Deploy (not yet run)
 
-Follows the pattern in `aws/govcloud/docs/firewall-monitoring.md`. Needs an S3 bucket the deploying role can write to for the Lambda package. Which bucket to use in the Nimbus account is not decided.
+Follows the pattern in `aws/govcloud/docs/firewall-monitoring.md`. The Lambda package goes to the packaging bucket `lions-packaging-663684808208-us-gov-west-1-an` (created 2026-12-22, objects expire after 30 days).
 
 Package:
 
 ```
-aws cloudformation package --profile <deploy-profile> --region us-gov-west-1 --template-file nimbus/lions-s3/consumer/lions-consumer.yaml --s3-bucket <packaging-bucket> --s3-prefix lions-consumer --output-template-file nimbus/lions-s3/consumer/packaged.yaml
+aws cloudformation package --profile gids-nimbus-govcloud --region us-gov-west-1 --template-file nimbus/lions-s3/consumer/lions-consumer.yaml --s3-bucket lions-packaging-663684808208-us-gov-west-1-an --s3-prefix lions-consumer --output-template-file nimbus/lions-s3/consumer/packaged.yaml
 ```
 
-Deploy (fill in the VPC, subnet, bucket name, and alert address). The stack uses the role `ARL-SES-Sender-Alerts`, which must already exist in the account (see `aws/govcloud/docs/centralized-ses-email-sending.md`):
+Deploy. The first time, set `ScheduleState=DISABLED`. The stack creates the secret empty. An enabled schedule would fail every run until the secret is set. Set the secret, then run the same command again without `ScheduleState=DISABLED`.
+
+The notifier role `ARL-SES-Sender-Alerts` must already exist in the account (see `aws/govcloud/docs/centralized-ses-email-sending.md`). It does as of 2026-12-22.
 
 ```
-aws cloudformation deploy --profile <deploy-profile> --region us-gov-west-1 --stack-name nimbus-lions-consumer --template-file nimbus/lions-s3/consumer/packaged.yaml --capabilities CAPABILITY_IAM --parameter-overrides VpcId=vpc-0660f5cd346717899 SubnetIds=<subnet-id> LandingBucketName=<bucket-name> AlertToAddress=<address>
+aws cloudformation deploy --profile gids-nimbus-govcloud --region us-gov-west-1 --stack-name nimbus-lions-consumer --template-file nimbus/lions-s3/consumer/packaged.yaml --capabilities CAPABILITY_IAM --parameter-overrides VpcId=vpc-0660f5cd346717899 SubnetIds=subnet-0f563198031fa7f8e,subnet-07d8abc9b9777c2d0,subnet-0c372148b9a502c63 LandingBucketName=lions-landing-663684808208-us-gov-west-1-an AlertToAddress=jbt8@arl.psu.edu ScheduleState=DISABLED
 ```
 
 ## Tests
@@ -115,3 +125,7 @@ python -m unittest discover -s nimbus/lions-s3/consumer/tests
 ## Remove when the transfer ends
 
 Delete the stack, then delete the landing bucket by hand if the data is no longer needed, and ask the partner to delete the IAM user.
+
+## Access logs
+
+S3 access logs for the landing bucket go to the bucket in `AccessLogBucketName`, under the prefix `<landing bucket name>/`. Set the parameter to empty to turn logging off.

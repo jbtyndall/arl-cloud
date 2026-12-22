@@ -32,7 +32,7 @@ LIONS (Eric Hunt) built the delivery side. It is event-driven, so the pull shoul
 | Bucket | `lions-917675236642-us-east-1-an`, files under `ais/` and `mda/` (example `mda/2026/12/21/11/QSX0691.zip`) |
 | Queue | `https://sqs.us-east-1.amazonaws.com/917675236642/lions-object-events` |
 | IAM user | `arn:aws:iam::917675236642:user/lions-consumer` |
-| Access key ID | `AKIA5LKNU3URHUOGHZSW` (secret key sent separately, goes in Secrets Manager only) |
+| Access key ID | `AKIA5LKNU3URHUOGHZSW` (John holds the secret key. It goes in Secrets Manager only.) |
 | Key rotation | Every 90 days. Next rotation by 2027-03-21. LIONS sends the new key ahead of time. |
 | Bucket permissions | List (including versions), `GetObject`, `GetObjectVersion`, `DeleteObject` (key only, no `versionId`). No upload. |
 | Queue permissions | `ReceiveMessage`, `DeleteMessage`, `ChangeMessageVisibility`, `GetQueueAttributes`, `GetQueueUrl` |
@@ -134,12 +134,12 @@ In the console, the key use case is "Application running outside AWS."
 
 - The cross-partition mechanics are proven in a test environment.
 - Not yet proven: the production network path, SSE-KMS, and Roles Anywhere.
-- LIONS delivered the bucket, queue, and access key ID on 2026-12-21. Secret key is coming separately.
+- LIONS delivered the bucket, queue, and access key on 2026-12-21. John has the secret key, and the access tests ran with it.
 - NETM egress ticket IT-235152 filed 2026-12-21 (cc Paul Singerman).
   - NETM (Matt N.) sent it to InfoSec, calling it a large exfiltration and a broad request. John replied that the data is inbound and narrowed the S3 hostname to the exact bucket.
   - InfoSec (Devon Burke) asked whether VPC endpoints were evaluated. John answered that they do not work across partitions.
-  - Waiting on InfoSec approval and NETM implementation.
-- Open: NETM egress exception, consumer design approval, Secrets Manager secret, rotation reminder.
+  - Firewall rule approved and in place for both allowed ranges (2026-12-22, per John).
+- Open: NETM implementation of the approved rule, consumer deploy, loading the secret into Secrets Manager, rotation reminder.
 
 ## References
 
