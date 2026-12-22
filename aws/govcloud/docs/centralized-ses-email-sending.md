@@ -141,7 +141,7 @@ Status as of 2026-12-22. "Tested" means a real call against AWS with the result 
 | CloudTrail record of sends | None. CloudTrail does not log `SendEmail`. It does log who assumed a sender role |
 | Sending an attachment | Not tested |
 | Drift detection, per-account parameter overrides, a second account on one StackSet | Not tested |
-| Teams using it | `GIDS-Nimbus` is onboarded (2026-12-22). StackSet `ARL-SES-Sender-Alerts` in `ARL-ITS` deployed the role `ARL-SES-Sender-Alerts` there, sending as `alerts@aws.arl.psu.edu`. Recipient `jbt8@arl.psu.edu` is verified. A test send was accepted. The Quartermaster alert notifier is built but not deployed. The SCP is attached to Nimbus (2026-12-22): an SSO administrator send is denied, and the role's send is accepted |
+| Teams using it | `GIDS-Nimbus` is onboarded (2026-12-22). StackSet `ARL-SES-Sender-Alerts` in `ARL-ITS` deployed the role `ARL-SES-Sender-Alerts` there, sending as `alerts@aws.arl.psu.edu`. Recipient `jbt8@arl.psu.edu` is verified. A test send was accepted. The LIONS alert notifier is built but not deployed. The SCP is attached to Nimbus (2026-12-22): an SSO administrator send is denied, and the role's send is accepted |
 
 ---
 
@@ -169,7 +169,7 @@ Open items only. Closed ones are listed at the end of the section.
 
 1. ~~**Run the ARL-ITS StackSet path** end to end.~~ Done 2026-12-22 from the CLI in `ARL-ITS-Sandbox`. Only the console wizard (item 2) remains untested.
 2. **Walk the StackSet wizard in the console** and fix the admin guide's screen labels.
-3. **Find out what the first teams send and how.** Confirm they can pass the identity ARN. If not, use the SNS and Lambda fallback (Section 2.5). `GIDS-Nimbus` (Quartermaster alerts) is the first candidate.
+3. **Find out what the first teams send and how.** Confirm they can pass the identity ARN. If not, use the SNS and Lambda fallback (Section 2.5). `GIDS-Nimbus` (LIONS alerts) is the first candidate.
 4. **Decide the SCP rollout.** Today it is attached to `ARL-ITS-Sandbox` and `GIDS-Nimbus`. The survey that justified rolling it out (Section 7.5) covered one 24-hour window. Attaching it at the root would also hit `ARL-ITS` itself, so decide whether the identity account is exempt. Test a send from a non-approved role and from an approved role after each attach.
 5. **Production access.** Every sending account is in the sandbox and the recipient check runs in the sending account. Work out how GovCloud production access is requested, and whether it can be done per account at scale.
 

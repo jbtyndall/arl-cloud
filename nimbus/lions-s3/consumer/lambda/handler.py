@@ -1,4 +1,4 @@
-"""Lambda entry point for the Quartermaster consumer."""
+"""Lambda entry point for the LIONS consumer."""
 
 import json
 import logging

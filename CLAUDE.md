@@ -109,4 +109,6 @@ If you do not know, say "I do not know." Do not guess.
 
 - John performs all `git add` and `git commit`. Provide the commands and message. Never run them.
 - Do not add Claude attribution lines to commit messages, per John's global instructions.
-- A commit recommendation is the `git add` command, a blank line, the commit message, and a next step. Run `git status` first and list only the files that belong in the commit.
+- A commit recommendation is the `git add` command, a blank line, the commit message, and a next step.
+- Run `git status --short` and `git log --oneline -3` in the same turn, immediately before every commit recommendation. Do this every time. John commits between turns, so a file list from earlier in the session is out of date.
+- List only the files that `git status` shows as changed and that belong in the commit. Do not list a file that is already committed.

@@ -1,4 +1,4 @@
-"""Runtime settings for the Quartermaster consumer, read from environment variables."""
+"""Runtime settings for the LIONS consumer, read from environment variables."""
 
 import os
 from dataclasses import dataclass

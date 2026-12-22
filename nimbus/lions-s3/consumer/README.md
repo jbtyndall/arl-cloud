@@ -1,22 +1,22 @@
-# Quartermaster consumer (operations guide)
+# LIONS consumer (operations guide)
 
 Last updated: 2026-12-22
 
 Status: built and tested locally. **Not deployed.** Design and diagram: `../proposed-design.md`.
 
-Alert emails (2026-12-22): the notifier Lambda, the failure logging, and the template changes are built and the 54 local tests pass. **Nothing is deployed.** The notifier needs the `ARL-SES-Sender-Alerts` role in the Nimbus account (663684808208) and that role does **not exist right now**. It was created and then removed on 2026-12-22 while the StackSet method was being sorted out. It gets deployed as a StackSet from arlpsu-govcloud, per the admin guide. See `aws/govcloud/docs/centralized-ses-email-sending-change-log.md`. `jbt8@arl.psu.edu` is a verified SES recipient in Nimbus. Still undecided: the packaging bucket, the subnet, and the landing bucket name.
+Alert emails (2026-12-22): the notifier Lambda, the failure logging, and the template changes are built and the 54 local tests pass. **The consumer stack is not deployed.** The `ARL-SES-Sender-Alerts` role now exists in the Nimbus account (663684808208). The StackSet `ARL-SES-Sender-Alerts` in ARL-ITS deployed it on 2026-12-22. See `aws/govcloud/docs/centralized-ses-email-sending.md`. `jbt8@arl.psu.edu` is a verified SES recipient in Nimbus. Still undecided: the packaging bucket, the subnet, and the landing bucket name.
 
 ## What it does
 
-A Lambda runs every 5 minutes. It reads the partner's queue (Quartermaster, commercial AWS), copies each new file into the Nimbus landing bucket, and then removes the message from the queue. If a file fails, the message stays in the queue and is retried on a later run. It never deletes anything in the partner's bucket.
+A Lambda runs every 5 minutes. It reads the partner's queue (LIONS, commercial AWS), copies each new file into the Nimbus landing bucket, and then removes the message from the queue. If a file fails, the message stays in the queue and is retried on a later run. It never deletes anything in the partner's bucket.
 
-Everything you may need to change is a stack parameter. Nothing needs a code change. The parameters and their defaults are at the top of `quartermaster-consumer.yaml`.
+Everything you may need to change is a stack parameter. Nothing needs a code change. The parameters and their defaults are at the top of `lions-consumer.yaml`.
 
 ## First-time setup (after the stack exists)
 
 The stack creates the secret empty. Put the partner's key in it once.
 
-1. Open Secrets Manager in the console, in us-gov-west-1, and open the secret `quartermaster/lions-consumer`.
+1. Open Secrets Manager in the console, in us-gov-west-1, and open the secret `lions/consumer`.
 2. Choose **Retrieve secret value**, then **Edit**.
 3. Choose **Plaintext** and paste this, with the real values. Do not paste the key anywhere else.
 
@@ -36,13 +36,13 @@ The partner emails a new key ahead of time. Edit the secret the same way as abov
 Pause (the consumer stops starting new runs, a running one finishes):
 
 ```
-aws events disable-rule --name quartermaster-lions-schedule --profile <profile> --region us-gov-west-1
+aws events disable-rule --name lions-schedule --profile <profile> --region us-gov-west-1
 ```
 
 Resume:
 
 ```
-aws events enable-rule --name quartermaster-lions-schedule --profile <profile> --region us-gov-west-1
+aws events enable-rule --name lions-schedule --profile <profile> --region us-gov-west-1
 ```
 
 This makes the stack differ from its template until the next stack update. A pause longer than the stalled-alarm window (6 hours by default) raises the stalled alarm. That is expected.
@@ -57,13 +57,13 @@ The subject prefix and the three subjects are stack parameters (`SubjectPrefix`,
 
 The account is in the SES sandbox, so the alert address must be a verified identity here. To add one: SES, Identities, Create identity, Email address, then click the link AWS emails to that address. To send to unverified addresses, request SES production access first.
 
-If an alert email does not arrive, open the log group `/aws/lambda/quartermaster-lions-notifier`. Each email sent is one INFO line with the subject and the SES message ID. A `Failed to send` line names the error.
+If an alert email does not arrive, open the log group `/aws/lambda/lions-notifier`. Each email sent is one INFO line with the subject and the SES message ID. A `Failed to send` line names the error.
 
 | Alarm | Means | What to check |
 |---|---|---|
-| `quartermaster-lions-failures` | A file failed to copy, or a whole run failed | The email names each file and the reason. If it does not, open the log group `/aws/lambda/quartermaster-lions-consumer` and search for `copy_failed` or `run_failed` |
-| `quartermaster-lions-old-messages` | A message has waited over 120 hours (5 days) | The partner deletes old file versions after 7 days. Find out why the consumer is behind, fix it, and tell the partner if files may have been lost |
-| `quartermaster-lions-stalled` | Nothing was saved for 6 hours while messages are waiting, or the consumer did not run | Check the schedule is enabled, the key in the secret is current, and the firewall still allows the partner. See the log group |
+| `lions-failures` | A file failed to copy, or a whole run failed | The email names each file and the reason. If it does not, open the log group `/aws/lambda/lions-consumer` and search for `copy_failed` or `run_failed` |
+| `lions-old-messages` | A message has waited over 120 hours (5 days) | The partner deletes old file versions after 7 days. Find out why the consumer is behind, fix it, and tell the partner if files may have been lost |
+| `lions-stalled` | Nothing was saved for 6 hours while messages are waiting, or the consumer did not run | Check the schedule is enabled, the key in the secret is current, and the firewall still allows the partner. See the log group |
 
 Log lines are `key=value`. Useful ones:
 
@@ -97,19 +97,19 @@ Follows the pattern in `aws/govcloud/docs/firewall-monitoring.md`. Needs an S3 b
 Package:
 
 ```
-aws cloudformation package --profile <deploy-profile> --region us-gov-west-1 --template-file nimbus/quartermaster-s3/consumer/quartermaster-consumer.yaml --s3-bucket <packaging-bucket> --s3-prefix quartermaster-consumer --output-template-file nimbus/quartermaster-s3/consumer/packaged.yaml
+aws cloudformation package --profile <deploy-profile> --region us-gov-west-1 --template-file nimbus/lions-s3/consumer/lions-consumer.yaml --s3-bucket <packaging-bucket> --s3-prefix lions-consumer --output-template-file nimbus/lions-s3/consumer/packaged.yaml
 ```
 
 Deploy (fill in the VPC, subnet, bucket name, and alert address). The stack uses the role `ARL-SES-Sender-Alerts`, which must already exist in the account (see `aws/govcloud/docs/centralized-ses-email-sending.md`):
 
 ```
-aws cloudformation deploy --profile <deploy-profile> --region us-gov-west-1 --stack-name nimbus-quartermaster-consumer --template-file nimbus/quartermaster-s3/consumer/packaged.yaml --capabilities CAPABILITY_IAM --parameter-overrides VpcId=vpc-0660f5cd346717899 SubnetIds=<subnet-id> LandingBucketName=<bucket-name> AlertToAddress=<address>
+aws cloudformation deploy --profile <deploy-profile> --region us-gov-west-1 --stack-name nimbus-lions-consumer --template-file nimbus/lions-s3/consumer/packaged.yaml --capabilities CAPABILITY_IAM --parameter-overrides VpcId=vpc-0660f5cd346717899 SubnetIds=<subnet-id> LandingBucketName=<bucket-name> AlertToAddress=<address>
 ```
 
 ## Tests
 
 ```
-python -m unittest discover -s nimbus/quartermaster-s3/consumer/tests
+python -m unittest discover -s nimbus/lions-s3/consumer/tests
 ```
 
 ## Remove when the transfer ends

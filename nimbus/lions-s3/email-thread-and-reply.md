@@ -1,4 +1,4 @@
-# Quartermaster email thread and reply
+# LIONS email thread and reply
 
 Last updated: 2026-12-18
 
@@ -8,7 +8,7 @@ Internal file. The thread summary and analysis are for ARL. Only the text under 
 
 | Date | From | Summary |
 |---|---|---|
-| 2026-12-16 | Paul Singerman to Eric Hunt (Quartermaster) | Paul will get "our ARN" and try to set up a call on 12/17 between 2 and 4 with the GovCloud IT person. |
+| 2026-12-16 | Paul Singerman to Eric Hunt (LIONS) | Paul will get "our ARN" and try to set up a call on 12/17 between 2 and 4 with the GovCloud IT person. |
 | 2026-12-17 | Eric | Confirms. Has intermittent email access. If they don't connect, he asks for a few times that work, "or send me the account information and I will work on it." |
 | 2026-12-17 | Paul to Eric and John | Introduces John. The goal is to give Nimbus read access to Eric's S3 bucket in commercial AWS. Paul will file a ticket for firewall exceptions and assumes he is missing information, such as "what IP address to whitelist". |
 
@@ -21,9 +21,9 @@ Internal file. The thread summary and analysis are for ARL. Only the text under 
 
 ## Reply to send
 
-Paste the architecture diagram (`quartermaster-s3-architecture.png`) where `[diagram]` appears.
+Paste the architecture diagram (`lions-s3-architecture.png`) where `[diagram]` appears.
 
-Subject: Re: Nimbus read access to Quartermaster S3 bucket
+Subject: Re: Nimbus read access to LIONS S3 bucket
 
 Hi Eric and Paul,
 

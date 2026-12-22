@@ -1,30 +1,30 @@
-# Nimbus: pull from the Quartermaster commercial S3 bucket
+# Nimbus: pull from the LIONS commercial S3 bucket
 
 Last updated: 2026-12-21
 
 ## Overview
 
-Nimbus needs to read data from an S3 bucket owned by Quartermaster. Quartermaster's bucket is in commercial AWS. Nimbus is in AWS GovCloud (US).
+Nimbus needs to read data from an S3 bucket owned by LIONS. The LIONS bucket is in commercial AWS. Nimbus is in AWS GovCloud (US).
 
 The two sit in separate AWS partitions (`aws` and `aws-us-gov`), and each AWS account belongs to one partition. AWS documents that you cannot create a role to delegate access between a GovCloud account and a standard AWS account, and that you cannot directly copy the contents of a GovCloud bucket to or from another AWS Region. In practice, an ARN or account ID from Nimbus is not useful in a commercial bucket policy, and S3 Replication is not an option.
 
 ## Solution
 
-Superseded on 2026-12-21: Quartermaster delivers through an SQS queue, so the pull is now a queue consumer. See `proposed-design.md` for the current proposal and diagram. The `aws s3 sync` design below is the original plan.
+Superseded on 2026-12-21: LIONS delivers through an SQS queue, so the pull is now a queue consumer. See `proposed-design.md` for the current proposal and diagram. The `aws s3 sync` design below is the original plan.
 
-Quartermaster issues read-only credentials. Nimbus uses them to pull the data over the public S3 endpoint and lands it in a landing bucket.
+LIONS issues read-only credentials. Nimbus uses them to pull the data over the public S3 endpoint and lands it in a landing bucket.
 
-![Architecture](quartermaster-s3-architecture.png)
+![Architecture](lions-s3-architecture.png)
 
-1. The pull job sends HTTPS (443) requests over the internet to Quartermaster's S3 endpoint.
-2. Quartermaster's read-only IAM user authenticates and reads the source bucket.
+1. The pull job sends HTTPS (443) requests over the internet to the LIONS S3 endpoint.
+2. The LIONS read-only IAM user authenticates and reads the source bucket.
 3. The pull job copies the files into the landing bucket.
 
 The pull is `aws s3 sync` or `aws s3 cp`. It runs on the Nimbus side, so Nimbus controls the schedule and the destination.
 
-## Delivery details (received from Quartermaster 2026-12-21)
+## Delivery details (received from LIONS 2026-12-21)
 
-Quartermaster (Eric Hunt) built the delivery side. It is event-driven, so the pull should consume the queue and not list or sync the bucket.
+LIONS (Eric Hunt) built the delivery side. It is event-driven, so the pull should consume the queue and not list or sync the bucket.
 
 | Item | Value |
 |---|---|
@@ -33,7 +33,7 @@ Quartermaster (Eric Hunt) built the delivery side. It is event-driven, so the pu
 | Queue | `https://sqs.us-east-1.amazonaws.com/917675236642/lions-object-events` |
 | IAM user | `arn:aws:iam::917675236642:user/lions-consumer` |
 | Access key ID | `AKIA5LKNU3URHUOGHZSW` (secret key sent separately, goes in Secrets Manager only) |
-| Key rotation | Every 90 days. Next rotation by 2027-03-21. Quartermaster sends the new key ahead of time. |
+| Key rotation | Every 90 days. Next rotation by 2027-03-21. LIONS sends the new key ahead of time. |
 | Bucket permissions | List (including versions), `GetObject`, `GetObjectVersion`, `DeleteObject` (key only, no `versionId`). No upload. |
 | Queue permissions | `ReceiveMessage`, `DeleteMessage`, `ChangeMessageVisibility`, `GetQueueAttributes`, `GetQueueUrl` |
 | Transport | HTTPS only |
@@ -47,9 +47,9 @@ Message and processing rules:
 - Unacknowledged messages reappear after 15 minutes. Use `ChangeMessageVisibility` for large files.
 - An `s3:TestEvent` message is deleted without processing.
 - Messages live in the queue 14 days, but deleted object versions are purged from S3 after 7 days. A message older than 7 days for a deleted file will fail.
-- A message that fails 5 times goes to Quartermaster's dead-letter queue and alerts them.
+- A message that fails 5 times goes to the LIONS dead-letter queue and alerts them.
 - `DeleteObject` hides the file and keeps the data 7 days. Deleted files are not re-delivered.
-- Backlog starts at 2026-12-21 09:20 ET. Earlier history needs a request to Quartermaster.
+- Backlog starts at 2026-12-21 09:20 ET. Earlier history needs a request to LIONS.
 
 Network impact: the pull needs HTTPS (443) egress to both the S3 endpoint (`lions-917675236642-us-east-1-an.s3.us-east-1.amazonaws.com` or `s3.us-east-1.amazonaws.com`) and `sqs.us-east-1.amazonaws.com`. The NETM request below must name both.
 
@@ -68,7 +68,7 @@ The workstation skips TLS inspection, so this proves the key and permissions, no
 ### Access tests (2026-12-21, from John's workstation, profile `lions-consumer`)
 
 - The bucket uses SSE-KMS (key `779efff3-f5e5-43b3-bcad-30d5ec10ec45`). `GetObject` on a 39 KB parquet file worked, so the key can decrypt the bucket's KMS key. The test file was deleted from the workstation.
-- `ReceiveMessage` worked on the SQS-KMS queue, so the key can also decrypt the queue's KMS key. One message was received with a visibility timeout of 0 and not deleted. It was `mda/2026/12/21/11/tbls/sm_QSX0692_mda_artifacts.parquet`. Its receive count was 3 after the test, so it has 2 more tries before it goes to Quartermaster's dead-letter queue.
+- `ReceiveMessage` worked on the SQS-KMS queue, so the key can also decrypt the queue's KMS key. One message was received with a visibility timeout of 0 and not deleted. It was `mda/2026/12/21/11/tbls/sm_QSX0692_mda_artifacts.parquet`. Its receive count was 3 after the test, so it has 2 more tries before it goes to the LIONS dead-letter queue.
 - The message body is a plain S3 event with no SNS wrapper, as Eric said. The fields are `Records[].s3.object.key` and `versionId`.
 - Not tested: `DeleteMessage`, `DeleteObject`, and the network path from the Nimbus VPC.
 
@@ -78,9 +78,9 @@ The workstation skips TLS inspection, so this proves the key and permissions, no
 - It has three subnets, all /25: `10.251.81.0/25` (us-gov-west-1a, 46 free addresses), `10.251.81.128/25` (1b, 45 free), and `10.251.84.0/25` (1c, 113 free). The two /24s in IT-235152 are the VPC ranges. The subnets are smaller.
 - The consumer Lambda can be limited to one subnet, for example `10.251.84.0/25`, which would cut the firewall source from two /24s to one /25.
 
-### Historical backfill (announced by Quartermaster 2026-12-21)
+### Historical backfill (announced by LIONS 2026-12-21)
 
-Quartermaster is loading history through the same bucket and queue. No consumer changes, but the volume is far larger than the first snapshot showed.
+LIONS is loading history through the same bucket and queue. No consumer changes, but the volume is far larger than the first snapshot showed.
 
 | Batch | Files | Size | Status |
 |---|---|---|---|
@@ -92,11 +92,11 @@ Quartermaster is loading history through the same bucket and queue. No consumer 
 
 - Total is about 250,000 files and 2.2 TB. Average file is about 8.5 MB.
 - Queue depth read at 2026-12-21: 63,599 messages (more than the file count because S3 sends some events twice during big loads), 0 in flight.
-- The current batch must be worked through by 2027-01-04, because messages expire after 14 days. Quartermaster extends the window on request.
+- The current batch must be worked through by 2027-01-04, because messages expire after 14 days. LIONS extends the window on request.
 - Backfilled files arrive in no date order, and live files keep arriving alongside them.
-- Quartermaster loads the next batch only after we say the current queue is caught up.
+- LIONS loads the next batch only after we say the current queue is caught up.
 
-## What Quartermaster must provide (original ask, now superseded by the delivery details)
+## What LIONS must provide (original ask, now superseded by the delivery details)
 
 | Item | Why |
 |---|---|
@@ -126,15 +126,15 @@ In the console, the key use case is "Application running outside AWS."
 | Option | Why not (for now) |
 |---|---|
 | Pre-signed URLs | One URL per object, so it does not suit "everything in the bucket". Good for a few large archives. Valid up to 7 days when signed with IAM user keys, and no longer than the session when signed with temporary credentials. The URL is a bearer token, so share it securely. |
-| IAM Roles Anywhere | Keyless and short-lived. AWS documents it as supported in GovCloud, though automatic CRL distribution-point checking is not available there (import CRLs instead). It needs a trust anchor, profile, and role on Quartermaster's side and an X.509 certificate on ours. Not tested here. Worth raising if long-lived keys are a problem. |
+| IAM Roles Anywhere | Keyless and short-lived. AWS documents it as supported in GovCloud, though automatic CRL distribution-point checking is not available there (import CRLs instead). It needs a trust anchor, profile, and role on the LIONS side and an X.509 certificate on ours. Not tested here. Worth raising if long-lived keys are a problem. |
 | Bucket policy locked to Nimbus's public IP | No credentials, but anything behind that address can read the bucket. Weak for anything sensitive. Untested. |
-| Quartermaster pushes into Nimbus | Nimbus would have to issue credentials to an outside party. |
+| LIONS pushes into Nimbus | Nimbus would have to issue credentials to an outside party. |
 
 ## Status
 
 - The cross-partition mechanics are proven in a test environment.
 - Not yet proven: the production network path, SSE-KMS, and Roles Anywhere.
-- Quartermaster delivered the bucket, queue, and access key ID on 2026-12-21. Secret key is coming separately.
+- LIONS delivered the bucket, queue, and access key ID on 2026-12-21. Secret key is coming separately.
 - NETM egress ticket IT-235152 filed 2026-12-21 (cc Paul Singerman).
   - NETM (Matt N.) sent it to InfoSec, calling it a large exfiltration and a broad request. John replied that the data is inbound and narrowed the S3 hostname to the exact bucket.
   - InfoSec (Devon Burke) asked whether VPC endpoints were evaluated. John answered that they do not work across partitions.

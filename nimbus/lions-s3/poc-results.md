@@ -10,7 +10,7 @@ Show that a GovCloud account can read a whole commercial bucket using only crede
 
 | Side | Account | Resources |
 |---|---|---|
-| Commercial (stand-in for Quartermaster) | John Tyndall's personal AWS account, us-east-1 | Bucket `arl-poc-xpartition-jbt8` with three dummy text files (`goodbye.txt`, `poc/hello.txt`, `sub/yellow.txt`). IAM user `arl-poc-xpartition-reader` with an inline policy allowing `s3:GetObject` and `s3:ListBucket` on that bucket only, and one access key. Block Public Access on, default encryption. |
+| Commercial (stand-in for LIONS) | John Tyndall's personal AWS account, us-east-1 | Bucket `arl-poc-xpartition-jbt8` with three dummy text files (`goodbye.txt`, `poc/hello.txt`, `sub/yellow.txt`). IAM user `arl-poc-xpartition-reader` with an inline policy allowing `s3:GetObject` and `s3:ListBucket` on that bucket only, and one access key. Block Public Access on, default encryption. |
 | GovCloud (stand-in for Nimbus) | `arl-its-sandbox-govcloud` (882729674333), us-gov-west-1 | Bucket `arl-poc-xpartition-landing` with Block Public Access on. The pull ran from CloudShell with a named profile `poc-reader` holding the reader user's key. |
 
 The personal account's CloudShell would not start ("account verification is in progress"), so the commercial side was built in the console. The GovCloud tests ran in CloudShell.
@@ -38,7 +38,7 @@ Checked read-only on 2026-12-18 with the `gids-nimbus-govcloud` profile in us-go
 - The Nimbus VPC (`vpc-0660f5cd346717899`, `10.251.81.0/24`, plus `10.251.84.0/24`) has no internet gateway and no NAT gateway.
 - Its default route goes to `tgw-09af6fe19682dc2ec` (`its-usgw1-prod-tgw`), owned by the ARL-ITS account (890884507059). Internet-bound traffic leaves through the ITS hub, which is where the firewall sits. I did not trace the transit gateway route tables to the firewall.
 - The Nimbus S3 gateway endpoint covers GovCloud S3 only, so commercial S3 traffic does not use it.
-- NETM must allow outbound HTTPS (443) from Nimbus to the S3 endpoint, by hostname (S3 addresses change). If Quartermaster restricts by source IP, NETM supplies the firewall's public address. Paul Singerman files that ticket.
+- NETM must allow outbound HTTPS (443) from Nimbus to the S3 endpoint, by hostname (S3 addresses change). If LIONS restricts by source IP, NETM supplies the firewall's public address. Paul Singerman files that ticket.
 - CloudShell does not run inside the Nimbus VPC, so it does not exercise this path.
 - Tested the real path on 2026-12-18 from `jbt-test1` (`i-02dc6751574ffdb44`, `10.251.64.246`) in `its-sandbox-vpc`. That VPC uses the same ITS transit gateway default route as Nimbus. Not done from the Nimbus VPC itself.
   - `aws s3 ls` against the commercial test bucket failed with "Connection was closed before we received a valid response".

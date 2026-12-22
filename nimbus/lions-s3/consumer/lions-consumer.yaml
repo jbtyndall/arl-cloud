@@ -1,13 +1,13 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
-  Nimbus consumer for the Quartermaster S3 delivery. A scheduled Lambda reads the partner's SQS queue,
+  Nimbus consumer for the LIONS S3 delivery. A scheduled Lambda reads the partner's SQS queue,
   copies each new file from the partner's bucket (commercial AWS) into a landing bucket, then deletes the
-  queue message. Deploy to the Nimbus account (us-gov-west-1). See nimbus/quartermaster-s3/consumer/README.md.
+  queue message. Deploy to the Nimbus account (us-gov-west-1). See nimbus/lions-s3/consumer/README.md.
 
 Parameters:
   ResourcePrefix:
     Type: String
-    Default: quartermaster-lions
+    Default: lions
     AllowedPattern: "^[a-z0-9][a-z0-9-]{2,38}$"
     Description: Prefix for the names of the resources in this stack.
   SourceQueueUrl:
@@ -24,7 +24,7 @@ Parameters:
     Description: Region of the partner's queue and bucket.
   PartnerSecretName:
     Type: String
-    Default: quartermaster/lions-consumer
+    Default: lions/consumer
     Description: Name of the Secrets Manager secret that holds the partner's access key. The stack creates it empty.
   VpcId:
     Type: AWS::EC2::VPC::Id
@@ -256,7 +256,7 @@ Resources:
     Type: AWS::Lambda::Function
     Properties:
       FunctionName: !Sub "${ResourcePrefix}-consumer"
-      Description: Copies new files from the Quartermaster delivery into the landing bucket.
+      Description: Copies new files from the LIONS delivery into the landing bucket.
       Runtime: python3.14
       Handler: handler.lambda_handler
       Code: lambda/
