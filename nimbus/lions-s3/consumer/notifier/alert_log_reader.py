@@ -1,204 +1,124 @@
-"""Reads the copy's log to find out what is wrong, so the email can say it instead of sending people to look."""
-
 import json
-from datetime import datetime, timedelta, timezone
-from typing import Dict, List, Optional, Tuple
+from datetime import datetime, timezone
+from typing import Dict, Iterable, List, Optional, Tuple
 
-from alert_failed_file import AlertFailedFile
-from alert_findings import AlertFindings
-from alert_problem import AlertProblem
+from alert_models import FailedFile, LoggedProblem, LogReport
+from alert_settings import AlertSettings
 
-LOOKBACK = timedelta(days=3)
-FAILED_FILE_WINDOW = timedelta(minutes=30)
-LATEST_PROBLEM_WINDOW = timedelta(hours=2)
-MAX_PAGES = 20
-FILTER_PATTERN = (
-    '?"\\"action\\":\\"copy_failed\\"" ?"\\"action\\":\\"run_failed\\"" '
-    '?"\\"action\\":\\"create\\"" ?"\\"action\\":\\"run_start\\"" ?"MessageAgeSecondsMax"'
-)
+MESSAGE_FAILED = "message_failed"
+RUN_FAILED = "run_failed"
+RUN_STARTED = "run_started"
+RUN_FINISHED = "run_finished"
+FILE_SAVED = "file_saved"
 SECONDS_PER_HOUR = 3600
+MILLISECONDS_PER_SECOND = 1000
+
+Event = Tuple[datetime, dict]
+FileId = Tuple[str, Optional[str]]
+
+
+def json_filter_pattern(messages: Iterable[str]) -> str:
+    conditions = " || ".join(f'($.message = "{message}")' for message in messages)
+    return "{ " + conditions + " }"
+
+
+HISTORY_FILTER_PATTERN = json_filter_pattern([MESSAGE_FAILED, RUN_FAILED, RUN_STARTED, RUN_FINISHED])
+SAVED_FILES_FILTER_PATTERN = json_filter_pattern([FILE_SAVED])
 
 
 class AlertLogReader:
-    """Pulls recent facts out of the consumer's log group."""
-
-    def __init__(self, logs_client, log_group: str):
-        """Create a reader.
-
-        Args:
-            logs_client: A boto3 CloudWatch Logs client.
-            log_group: Name of the consumer's log group.
-        """
+    def __init__(self, logs_client, settings: AlertSettings):
         self._logs = logs_client
-        self._log_group = log_group
+        self._settings = settings
 
-    def read(self, anchor: datetime, now: datetime) -> AlertFindings:
-        """Collect the findings for an alarm.
-
-        Args:
-            anchor: When the alarm changed state. Failures are judged relative to this time.
-            now: The current time. The search ends here.
-
-        Returns:
-            The findings.
-
-        Raises:
-            ClientError: If the log group cannot be read.
-        """
-        events = self._events(anchor - LOOKBACK, now)
-        failures: List[Tuple[datetime, dict]] = []
-        created: Dict[Tuple[str, str], datetime] = {}
-        run_starts: List[Tuple[datetime, dict]] = []
-        oldest_age_seconds: Optional[float] = None
-        newest_age_time: Optional[datetime] = None
-
-        for moment, message in events:
-            fields = self._parse(message)
-            if fields is None:
-                continue
-            action = fields.get("action")
-            if action in ("copy_failed", "run_failed"):
-                failures.append((moment, fields))
-            elif action == "create" and fields.get("key"):
-                created[(fields["key"], str(fields.get("version")))] = moment
-            elif action == "run_start":
-                run_starts.append((moment, fields))
-            elif "MessageAgeSecondsMax" in fields:
-                age = self._number(fields["MessageAgeSecondsMax"])
-                if age is not None and (newest_age_time is None or moment >= newest_age_time):
-                    oldest_age_seconds, newest_age_time = age, moment
-
-        findings = AlertFindings()
-        findings.failed_files = self._failed_files(failures, created, anchor)
-        findings.latest_problem = self._latest_problem(failures, anchor)
-        findings.last_saved = max(created.values()) if created else None
-        if run_starts:
-            last_start, last_fields = max(run_starts, key=lambda item: item[0])
-            findings.last_run = last_start
-            depth = self._number(last_fields.get("queue_depth"))
-            findings.files_waiting = int(depth) if depth is not None else None
-        if oldest_age_seconds is not None:
-            findings.oldest_waiting_hours = oldest_age_seconds / SECONDS_PER_HOUR
-        return findings
-
-    def _events(self, start: datetime, end: datetime) -> List[Tuple[datetime, str]]:
-        """Fetch the matching log events, oldest first.
-
-        Args:
-            start: Search start.
-            end: Search end.
-
-        Returns:
-            A list of (time, message) pairs.
-        """
-        events: List[Tuple[datetime, str]] = []
-        arguments = {
-            "logGroupName": self._log_group,
-            "startTime": int(start.timestamp() * 1000),
-            "endTime": int(end.timestamp() * 1000),
-            "filterPattern": FILTER_PATTERN,
+    def read(self, alarm_changed_at: datetime, now: datetime) -> LogReport:
+        history = self._events(alarm_changed_at - self._settings.log_lookback, now, HISTORY_FILTER_PATTERN)
+        saved_recently = self._events(
+            alarm_changed_at - self._settings.failed_file_window, now, SAVED_FILES_FILTER_PATTERN
+        )
+        failures = [event for event in history if event[1]["message"] in (MESSAGE_FAILED, RUN_FAILED)]
+        run_starts = [event for event in history if event[1]["message"] == RUN_STARTED]
+        run_finishes = [event for event in history if event[1]["message"] == RUN_FINISHED]
+        saved_at = {
+            (fields["key"], fields.get("version")): moment for moment, fields in saved_recently if fields.get("key")
         }
-        for _ in range(MAX_PAGES):
-            response = self._logs.filter_log_events(**arguments)
-            for event in response.get("events", []):
-                events.append((datetime.fromtimestamp(event["timestamp"] / 1000, tz=timezone.utc), event["message"]))
-            token = response.get("nextToken")
-            if not token:
-                break
-            arguments["nextToken"] = token
-        return events
+
+        report = LogReport()
+        report.failed_files = self._failed_files(failures, saved_at, alarm_changed_at)
+        report.latest_problem = self._latest_problem(failures, alarm_changed_at)
+        report.last_file_saved_at = self._last_run_that_saved_files(run_finishes)
+        if run_starts:
+            last_start_at, last_start = max(run_starts, key=lambda event: event[0])
+            report.last_run_at = last_start_at
+            report.files_waiting = last_start.get("queue_depth")
+        report.oldest_waiting_hours = self._oldest_waiting_hours(run_finishes)
+        return report
+
+    def _events(self, start: datetime, end: datetime, filter_pattern: str) -> List[Event]:
+        pages = self._logs.get_paginator("filter_log_events").paginate(
+            logGroupName=self._settings.consumer_log_group,
+            startTime=int(start.timestamp() * MILLISECONDS_PER_SECOND),
+            endTime=int(end.timestamp() * MILLISECONDS_PER_SECOND),
+            filterPattern=filter_pattern,
+        )
+        return [
+            (
+                datetime.fromtimestamp(event["timestamp"] / MILLISECONDS_PER_SECOND, tz=timezone.utc),
+                json.loads(event["message"]),
+            )
+            for page in pages
+            for event in page.get("events", [])
+        ]
 
     @staticmethod
-    def _parse(message: str) -> Optional[dict]:
-        """Read the JSON object in a log line.
-
-        Lambda puts a prefix (level, time, request ID) before the message, so the object starts at the first brace.
-
-        Args:
-            message: The log line.
-
-        Returns:
-            The fields, or None if the line holds no JSON object.
-        """
-        start = message.find("{")
-        if start < 0:
-            return None
-        try:
-            fields = json.loads(message[start:])
-        except ValueError:
-            return None
-        return fields if isinstance(fields, dict) else None
+    def _last_run_that_saved_files(run_finishes: List[Event]) -> Optional[datetime]:
+        runs_with_saves = [moment for moment, fields in run_finishes if fields.get("files_saved")]
+        return max(runs_with_saves) if runs_with_saves else None
 
     @staticmethod
-    def _number(value) -> Optional[float]:
-        """Read a number from a log field.
-
-        Args:
-            value: The field value.
-
-        Returns:
-            The number, or None if the value is missing or is not a number.
-        """
-        try:
-            return float(value)
-        except (TypeError, ValueError):
+    def _oldest_waiting_hours(run_finishes: List[Event]) -> Optional[float]:
+        runs_with_age = [event for event in run_finishes if event[1].get("oldest_message_age_seconds") is not None]
+        if not runs_with_age:
             return None
+        _, latest = max(runs_with_age, key=lambda event: event[0])
+        return latest["oldest_message_age_seconds"] / SECONDS_PER_HOUR
 
-    @staticmethod
     def _failed_files(
-        failures: List[Tuple[datetime, dict]], created: Dict[Tuple[str, str], datetime], anchor: datetime
-    ) -> List[AlertFailedFile]:
-        """Work out which files are still failing.
-
-        A file counts if it failed within the last 30 minutes before the alarm and was not saved afterward.
-
-        Args:
-            failures: Failure events as (time, fields).
-            created: When each (key, version) was last saved.
-            anchor: When the alarm changed state.
-
-        Returns:
-            The still-failing files, oldest first failure first.
-        """
-        grouped: Dict[Tuple[str, str], List[Tuple[datetime, dict]]] = {}
+        self, failures: List[Event], saved_at: Dict[FileId, datetime], alarm_changed_at: datetime
+    ) -> List[FailedFile]:
+        failures_by_file: Dict[FileId, List[Event]] = {}
         for moment, fields in failures:
             if fields.get("key"):
-                grouped.setdefault((fields["key"], str(fields.get("version"))), []).append((moment, fields))
-        files = []
-        for (key, version), attempts in grouped.items():
-            attempts.sort(key=lambda item: item[0])
-            last_moment, last_fields = attempts[-1]
-            if last_moment < anchor - FAILED_FILE_WINDOW:
+                failures_by_file.setdefault((fields["key"], fields.get("version")), []).append((moment, fields))
+
+        failed_files = []
+        for file_id, attempts in failures_by_file.items():
+            attempts.sort(key=lambda event: event[0])
+            last_failed_at, last_failure = attempts[-1]
+            if last_failed_at < alarm_changed_at - self._settings.failed_file_window:
                 continue
-            saved_at = created.get((key, version))
-            if saved_at is not None and saved_at > last_moment:
+            file_saved_at = saved_at.get(file_id)
+            if file_saved_at is not None and file_saved_at > last_failed_at:
                 continue
-            files.append(
-                AlertFailedFile(
-                    key=key,
-                    version=None if version == "None" else version,
-                    category=last_fields.get("category", "other"),
-                    error=last_fields.get("error", ""),
-                    attempt=max([fields.get("receive_count", 0) for _, fields in attempts] + [len(attempts)]),
-                    first_failed=attempts[0][0],
-                    last_failed=last_moment,
+            failed_files.append(
+                FailedFile(
+                    key=file_id[0],
+                    category=last_failure.get("category", "other"),
+                    error=last_failure.get("error", ""),
+                    attempts=max([fields.get("receive_count", 0) for _, fields in attempts] + [len(attempts)]),
+                    first_failed_at=attempts[0][0],
+                    last_failed_at=last_failed_at,
                 )
             )
-        return sorted(files, key=lambda item: item.first_failed)
+        return sorted(failed_files, key=lambda failed_file: failed_file.first_failed_at)
 
-    @staticmethod
-    def _latest_problem(failures: List[Tuple[datetime, dict]], anchor: datetime) -> Optional[AlertProblem]:
-        """Find the most recent failure of any kind in the last two hours before the alarm.
-
-        Args:
-            failures: Failure events as (time, fields).
-            anchor: When the alarm changed state.
-
-        Returns:
-            The failure, or None if nothing failed recently.
-        """
-        recent = [item for item in failures if item[0] >= anchor - LATEST_PROBLEM_WINDOW and item[1].get("category")]
+    def _latest_problem(self, failures: List[Event], alarm_changed_at: datetime) -> Optional[LoggedProblem]:
+        recent = [
+            event
+            for event in failures
+            if event[0] >= alarm_changed_at - self._settings.latest_problem_window and event[1].get("category")
+        ]
         if not recent:
             return None
-        moment, fields = max(recent, key=lambda item: item[0])
-        return AlertProblem(category=fields["category"], error=fields.get("error", ""), occurred_at=moment)
+        moment, fields = max(recent, key=lambda event: event[0])
+        return LoggedProblem(category=fields["category"], error=fields.get("error", ""), occurred_at=moment)

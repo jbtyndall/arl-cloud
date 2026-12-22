@@ -1,266 +1,228 @@
-"""Tests for the alert notifier: reading the log, choosing the words, and laying out the email."""
-
 import json
-import sys
 import unittest
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from unittest.mock import MagicMock
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "notifier"))
+import sys_path_setup
 
-from alert_content_builder import build_content  # noqa: E402
-from alert_email_renderer import build_subject, render_email  # noqa: E402
-from alert_findings import AlertFindings  # noqa: E402
-from alert_kind import AlertKind  # noqa: E402
-from alert_log_reader import AlertLogReader  # noqa: E402
-from alert_notification import AlertNotification  # noqa: E402
-from alert_problem import AlertProblem  # noqa: E402
-from alert_settings import AlertSettings  # noqa: E402
+from alert_content import build_content
+from alert_email_renderer import build_subject, render_email
+from alert_log_reader import HISTORY_FILTER_PATTERN, AlertLogReader
+from alert_models import AlarmKind, AlertNotification, LoggedProblem, LogReport
+from alert_time import format_moment, parse_state_change_time
+from alert_fixtures import ALARM_CHANGED_AT, EASTERN, alert_settings
 
-ANCHOR = datetime(2026, 12, 22, 18, 0, tzinfo=timezone.utc)
-
-
-def settings() -> AlertSettings:
-    """Build settings like the template's defaults.
-
-    Returns:
-        The settings.
-    """
-    return AlertSettings(
-        sender="alerts@aws.arl.psu.edu",
-        recipients=["jbt8@arl.psu.edu"],
-        subject_prefix="LIONS",
-        subjects={
-            AlertKind.FAILURE: "A file could not be copied",
-            AlertKind.OLD_MESSAGES: "Files are waiting too long to be copied",
-            AlertKind.STALLED: "No files have been copied for {hours} hours",
-        },
-        alarm_names={
-            AlertKind.FAILURE: "q-failures",
-            AlertKind.OLD_MESSAGES: "q-old-messages",
-            AlertKind.STALLED: "q-stalled",
-        },
-        hours={AlertKind.OLD_MESSAGES: 120, AlertKind.STALLED: 6},
-        ses_sender_role_arn="arn:aws-us-gov:iam::1:role/ARL-SES-Sender-Alerts",
-        ses_identity_arn="arn:aws-us-gov:ses:us-gov-west-1:2:identity/aws.arl.psu.edu",
-        consumer_log_group="/aws/lambda/q-consumer",
-        landing_bucket_name="nimbus-landing",
-    )
+def log_event(minutes_before_alarm: float, fields: dict) -> dict:
+    moment = ALARM_CHANGED_AT - timedelta(minutes=minutes_before_alarm)
+    return {"timestamp": int(moment.timestamp() * 1000), "message": json.dumps(fields)}
 
 
-def event(minutes_before_anchor: float, message: str) -> dict:
-    """Build a fake log event.
-
-    Args:
-        minutes_before_anchor: How long before the alarm the line was logged.
-        message: The log line.
-
-    Returns:
-        An event dictionary like FilterLogEvents returns.
-    """
-    moment = ANCHOR - timedelta(minutes=minutes_before_anchor)
-    return {"timestamp": int(moment.timestamp() * 1000), "message": message}
-
-
-def log_line(level: str, fields: dict) -> str:
-    """Build a log line the way Lambda writes it: a prefix, then the JSON the consumer logged.
-
-    Args:
-        level: Log level name.
-        fields: The JSON fields.
-
-    Returns:
-        The log line.
-    """
-    return f"[{level}]\t2026\tid\t{json.dumps(fields, separators=(',', ':'))}\n"
-
-
-def failed_line(key, category="key_rejected", receive_count=1, version="v1", error="ClientError: x") -> str:
-    """Build a copy_failed log line like the consumer writes.
-
-    Args:
-        key: File name.
-        category: Failure category.
-        receive_count: Attempt number.
-        version: Version ID.
-        error: Error text.
-
-    Returns:
-        The log line.
-    """
-    return log_line(
-        "ERROR",
+def message_failed(minutes_before_alarm, key, category="source_key_rejected", receive_count=1, error="ClientError: x"):
+    return log_event(
+        minutes_before_alarm,
         {
-            "action": "copy_failed",
-            "message_id": "m",
+            "message": "message_failed",
             "receive_count": receive_count,
             "category": category,
             "error": error,
             "key": key,
-            "version": version,
+            "version": "v1",
         },
     )
 
 
-def reader_for(events) -> AlertLogReader:
-    """Create a reader over fake events.
+def file_saved(minutes_before_alarm, key):
+    return log_event(minutes_before_alarm, {"message": "file_saved", "key": key, "version": "v1"})
 
-    Args:
-        events: The events the fake log returns.
 
-    Returns:
-        The reader.
-    """
+def reader_over(history_events, saved_events=()) -> AlertLogReader:
     logs = MagicMock()
-    logs.filter_log_events.return_value = {"events": events}
-    return AlertLogReader(logs, "/aws/lambda/q-consumer")
+
+    def paginate(**arguments):
+        events = history_events if arguments["filterPattern"] == HISTORY_FILTER_PATTERN else saved_events
+        return [{"events": list(events)}]
+
+    logs.get_paginator.return_value.paginate.side_effect = paginate
+    return AlertLogReader(logs, alert_settings())
+
+
+def report_from(history_events, saved_events=()) -> LogReport:
+    return reader_over(history_events, saved_events).read(ALARM_CHANGED_AT, ALARM_CHANGED_AT)
 
 
 class LogReaderTests(unittest.TestCase):
-    """What the reader pulls out of the log."""
-
     def test_lists_a_file_once_with_first_failure_and_attempt_count(self):
-        reader = reader_for(
-            [
-                event(20, failed_line("a.zip", receive_count=1)),
-                event(10, failed_line("a.zip", receive_count=2)),
-            ]
+        report = report_from(
+            [message_failed(20, "a.zip", receive_count=1), message_failed(10, "a.zip", receive_count=2)]
         )
-        findings = reader.read(ANCHOR, ANCHOR)
-        self.assertEqual(len(findings.failed_files), 1)
-        self.assertEqual(findings.failed_files[0].attempt, 2)
-        self.assertEqual(findings.failed_files[0].first_failed, ANCHOR - timedelta(minutes=20))
+        self.assertEqual(len(report.failed_files), 1)
+        self.assertEqual(report.failed_files[0].attempts, 2)
+        self.assertEqual(report.failed_files[0].first_failed_at, ALARM_CHANGED_AT - timedelta(minutes=20))
 
     def test_a_file_saved_after_its_last_failure_is_not_listed(self):
-        saved = log_line("INFO", {"action": "create", "key": "a.zip", "version": "v1", "bytes": 5, "landing_bucket": "b"})
-        reader = reader_for([event(10, failed_line("a.zip")), event(5, saved)])
-        self.assertEqual(reader.read(ANCHOR, ANCHOR).failed_files, [])
+        report = report_from([message_failed(10, "a.zip")], [file_saved(5, "a.zip")])
+        self.assertEqual(report.failed_files, [])
 
-    def test_an_old_failure_is_not_listed_but_is_not_lost_as_the_last_problem_window(self):
-        reader = reader_for([event(180, failed_line("a.zip"))])
-        findings = reader.read(ANCHOR, ANCHOR)
-        self.assertEqual(findings.failed_files, [])
-        self.assertIsNone(findings.latest_problem)
+    def test_an_old_failure_is_not_listed(self):
+        report = report_from([message_failed(180, "a.zip")])
+        self.assertEqual(report.failed_files, [])
+        self.assertIsNone(report.latest_problem)
 
     def test_run_failure_without_a_file_becomes_the_latest_problem(self):
-        failure = log_line(
-            "ERROR", {"action": "run_failed", "category": "partner_unreachable", "error": "ConnectTimeoutError: x"}
+        report = report_from(
+            [log_event(3, {"message": "run_failed", "category": "source_unreachable", "error": "ConnectTimeoutError: x"})]
         )
-        reader = reader_for([event(3, failure)])
-        findings = reader.read(ANCHOR, ANCHOR)
-        self.assertEqual(findings.failed_files, [])
-        self.assertEqual(findings.latest_problem.category, "partner_unreachable")
+        self.assertEqual(report.failed_files, [])
+        self.assertEqual(report.latest_problem.category, "source_unreachable")
 
-    def test_reads_last_run_queue_depth_last_saved_and_message_age(self):
-        saved = log_line("INFO", {"action": "create", "key": "a b.zip", "version": None, "bytes": 5, "landing_bucket": "b"})
-        started = log_line("INFO", {"action": "run_start", "queue_depth": 7})
-        metrics = json.dumps({"_aws": {}, "MessageAgeSecondsMax": 7200, "QueueDepth": 7})
-        reader = reader_for([event(50, saved), event(6, started), event(5, metrics)])
-        findings = reader.read(ANCHOR, ANCHOR)
-        self.assertEqual(findings.files_waiting, 7)
-        self.assertEqual(findings.last_run, ANCHOR - timedelta(minutes=6))
-        self.assertEqual(findings.last_saved, ANCHOR - timedelta(minutes=50))
-        self.assertAlmostEqual(findings.oldest_waiting_hours, 2.0)
+    def test_reads_last_run_queue_depth_last_save_and_message_age(self):
+        report = report_from(
+            [
+                log_event(50, {"message": "run_finished", "files_saved": 4, "oldest_message_age_seconds": None}),
+                log_event(6, {"message": "run_started", "queue_depth": 7}),
+                log_event(5, {"message": "run_finished", "files_saved": 0, "oldest_message_age_seconds": 7200}),
+            ]
+        )
+        self.assertEqual(report.files_waiting, 7)
+        self.assertEqual(report.last_run_at, ALARM_CHANGED_AT - timedelta(minutes=6))
+        self.assertEqual(report.last_file_saved_at, ALARM_CHANGED_AT - timedelta(minutes=50))
+        self.assertAlmostEqual(report.oldest_waiting_hours, 2.0)
 
     def test_file_names_with_spaces_and_missing_versions_are_handled(self):
-        reader = reader_for([event(5, failed_line("my file.zip", version=None))])
-        failed = reader.read(ANCHOR, ANCHOR).failed_files[0]
-        self.assertEqual(failed.key, "my file.zip")
-        self.assertIsNone(failed.version)
+        event = log_event(5, {"message": "message_failed", "key": "my file.zip", "version": None, "category": "other"})
+        failed_file = report_from([event]).failed_files[0]
+        self.assertEqual(failed_file.key, "my file.zip")
+
+    def test_the_filter_pattern_is_a_json_pattern_over_the_message_field(self):
+        self.assertTrue(HISTORY_FILTER_PATTERN.startswith("{ ($.message = "))
+        self.assertIn('"message_failed"', HISTORY_FILTER_PATTERN)
 
 
-class EmailTests(unittest.TestCase):
-    """The words and layout."""
-
+class EmailContentTests(unittest.TestCase):
     def test_subject_has_state_prefix_and_text_with_no_period(self):
         self.assertEqual(
-            build_subject(settings(), AlertKind.FAILURE, "ALARM"), "[ALARM] LIONS: A file could not be copied"
+            build_subject(alert_settings(), AlarmKind.FAILURE, "ALARM"), "[PROBLEM] LIONS: A file could not be copied"
         )
         self.assertEqual(
-            build_subject(settings(), AlertKind.STALLED, "OK"), "[OK] LIONS: No files have been copied for 6 hours"
+            build_subject(alert_settings(), AlarmKind.STALLED, "OK"),
+            "[RESOLVED] LIONS: No files have been copied for 6 hours",
         )
 
     def test_failure_email_lists_the_file_problem_and_matching_action_only(self):
-        reader = reader_for([event(5, failed_line("a.zip", receive_count=3))])
-        content = build_content(AlertKind.FAILURE, False, settings(), reader.read(ANCHOR, ANCHOR), ANCHOR)
-        self.assertEqual(content.section_title, "FILES THAT FAILED")
-        self.assertEqual(content.actions, ["Ask the LIONS contact for a new access key."])
-        rows = dict(content.blocks[0])
-        self.assertEqual(rows["File"], "a.zip (version v1)")
-        self.assertEqual(rows["Attempt"], "3 (LIONS gives up on a file after 5 attempts)")
+        report = report_from([message_failed(5, "a.zip", receive_count=3)])
+        content = build_content(AlarmKind.FAILURE, False, alert_settings(), report, ALARM_CHANGED_AT)
+        self.assertEqual(content.details_title, "FILES THAT FAILED")
+        self.assertEqual(content.actions, ["Ask LIONS for a new key."])
+        rows = dict(content.detail_groups[0])
+        self.assertEqual(rows["File"], "a.zip")
+        self.assertEqual(rows["Tries so far"], "3 of 5. After 5 tries, LIONS stops offering the file.")
 
-    def test_landing_problem_names_the_bucket_and_unexpected_error_has_no_action(self):
-        landing = build_content(
-            AlertKind.FAILURE,
+    def test_destination_problem_names_the_bucket_and_unexpected_error_has_no_action(self):
+        denied = build_content(
+            AlarmKind.FAILURE,
             False,
-            settings(),
-            AlertFindings(latest_problem=AlertProblem("landing_denied", "x", ANCHOR)),
-            ANCHOR,
+            alert_settings(),
+            LogReport(latest_problem=LoggedProblem("destination_denied", "x", ALARM_CHANGED_AT)),
+            ALARM_CHANGED_AT,
         )
-        self.assertIn("nimbus-landing", dict(landing.blocks[0])["Problem"])
-        self.assertEqual(landing.actions, ["Check the landing bucket permissions."])
+        self.assertIn("nimbus-landing", dict(denied.detail_groups[0])["Problem"])
+        self.assertEqual(denied.actions, ["Check the permissions on the bucket."])
         other = build_content(
-            AlertKind.FAILURE,
+            AlarmKind.FAILURE,
             False,
-            settings(),
-            AlertFindings(latest_problem=AlertProblem("other", "KeyError: 'x'", ANCHOR)),
-            ANCHOR,
+            alert_settings(),
+            LogReport(latest_problem=LoggedProblem("other", "KeyError: 'x'", ALARM_CHANGED_AT)),
+            ALARM_CHANGED_AT,
         )
-        self.assertEqual(dict(other.blocks[0])["Problem"], "Unexpected error: KeyError: 'x'")
+        self.assertEqual(
+            dict(other.detail_groups[0])["Problem"], "Something unexpected went wrong: KeyError: 'x'"
+        )
         self.assertEqual(other.actions, [])
 
-    def test_more_than_ten_files_are_summarized(self):
-        lines = [event(5, failed_line(f"f{i}.zip")) for i in range(13)]
-        content = build_content(AlertKind.FAILURE, False, settings(), reader_for(lines).read(ANCHOR, ANCHOR), ANCHOR)
-        self.assertEqual(len(content.blocks), 10)
+    def test_more_files_than_the_limit_are_summarized(self):
+        events = [message_failed(5, f"f{index}.zip") for index in range(13)]
+        content = build_content(AlarmKind.FAILURE, False, alert_settings(), report_from(events), ALARM_CHANGED_AT)
+        self.assertEqual(len(content.detail_groups), 10)
         self.assertEqual(content.note, "and 3 more")
 
-    def test_stalled_with_no_runs_says_so_and_tells_them_to_turn_the_schedule_on(self):
-        content = build_content(AlertKind.STALLED, False, settings(), AlertFindings(), ANCHOR)
-        self.assertEqual(content.actions, ["Turn the copy schedule back on."])
-        self.assertIn("has not run", dict(content.blocks[0])["Last problem"])
+    def test_stalled_with_no_runs_says_so_and_says_to_turn_the_schedule_on(self):
+        content = build_content(AlarmKind.STALLED, False, alert_settings(), LogReport(), ALARM_CHANGED_AT)
+        self.assertEqual(content.actions, ["Turn the transfer schedule back on."])
+        self.assertIn("No transfer has run", dict(content.detail_groups[0])["Last problem"])
 
-    def test_old_messages_without_a_problem_says_copy_is_behind(self):
-        findings = AlertFindings(last_run=ANCHOR, files_waiting=4, oldest_waiting_hours=121.5)
-        content = build_content(AlertKind.OLD_MESSAGES, False, settings(), findings, ANCHOR)
-        rows = dict(content.blocks[0])
+    def test_old_messages_without_a_problem_says_saving_is_behind(self):
+        report = LogReport(last_run_at=ALARM_CHANGED_AT, files_waiting=4, oldest_waiting_hours=121.5)
+        content = build_content(AlarmKind.OLD_MESSAGES, False, alert_settings(), report, ALARM_CHANGED_AT)
+        rows = dict(content.detail_groups[0])
         self.assertEqual(rows["Oldest file waiting"], "121.5 hours")
         self.assertTrue(rows["Last problem"].startswith("None."))
         self.assertEqual(content.actions, [])
+        self.assertIn("7 days", content.summary_paragraphs[0])
 
     def test_unreadable_log_still_produces_an_email(self):
-        content = build_content(AlertKind.FAILURE, False, settings(), None, ANCHOR)
-        self.assertEqual(dict(content.blocks[0])["Problem"], "Details could not be retrieved.")
+        content = build_content(AlarmKind.FAILURE, False, alert_settings(), None, ALARM_CHANGED_AT)
+        self.assertEqual(dict(content.detail_groups[0])["Problem"], "The details could not be looked up.")
 
     def test_recovery_is_back_to_normal_with_no_details(self):
-        content = build_content(AlertKind.FAILURE, True, settings(), None, ANCHOR)
-        self.assertEqual(content.summary, ["Back to normal."])
-        self.assertEqual(content.section_title, "")
+        content = build_content(AlarmKind.FAILURE, True, alert_settings(), None, ALARM_CHANGED_AT)
+        self.assertEqual(content.summary_paragraphs, ["Back to normal."])
+        self.assertEqual(content.details_title, "")
 
-    def test_render_escapes_html_and_has_no_display_name_artifacts(self):
-        findings = AlertFindings(latest_problem=AlertProblem("other", "<script>x</script>", ANCHOR))
-        content = build_content(AlertKind.FAILURE, False, settings(), findings, ANCHOR)
-        subject = build_subject(settings(), AlertKind.FAILURE, "ALARM")
-        text, markup = render_email(subject, "ALARM", "OK -> ALARM", "Dec 22, 2026, 1:00 PM EST", "Account 1, r", content)
+    def test_emails_contain_no_developer_jargon(self):
+        for alarm_kind in AlarmKind:
+            content = build_content(alarm_kind, False, alert_settings(), LogReport(), ALARM_CHANGED_AT)
+            text, _ = render_email("[PROBLEM] LIONS: x", "ALARM", "when", "where", content)
+            for jargon in ("consumer", "Lambda", "queue", "bucket policy", "version", "SQS", "S3"):
+                self.assertNotIn(jargon, text, f"{jargon} in {alarm_kind}")
+
+
+class EmailRenderingTests(unittest.TestCase):
+    def test_html_is_escaped_and_text_is_not(self):
+        report = LogReport(latest_problem=LoggedProblem("other", "<script>x</script>", ALARM_CHANGED_AT))
+        content = build_content(AlarmKind.FAILURE, False, alert_settings(), report, ALARM_CHANGED_AT)
+        subject = build_subject(alert_settings(), AlarmKind.FAILURE, "ALARM")
+        text, markup = render_email(subject, "ALARM", "Dec 22, 2026, 1:00 PM EST", "Account 1, r", content)
         self.assertNotIn("<script>", markup)
         self.assertIn("&lt;script&gt;", markup)
-        self.assertIn("Unexpected error: <script>x</script>", text)
-        self.assertIn("Replies are not monitored.", text)
+        self.assertIn("Something unexpected went wrong: <script>x</script>", text)
+        self.assertIn("Replies are not read.", text)
+
+    def test_every_detail_row_appears_in_both_bodies(self):
+        report = report_from([message_failed(5, "a.zip", receive_count=3)])
+        content = build_content(AlarmKind.FAILURE, False, alert_settings(), report, ALARM_CHANGED_AT)
+        text, markup = render_email("[PROBLEM] LIONS: x", "ALARM", "when", "where", content)
+        for label in ("File", "Problem", "Tries so far", "First failed"):
+            self.assertIn(f"{label}:", text)
+            self.assertIn(f"<strong>{label}:</strong>", markup)
 
 
 class NotificationTests(unittest.TestCase):
-    """Reading alarms from SNS."""
-
     def test_parses_an_alarm_and_rejects_other_messages(self):
-        good = {"Sns": {"Message": json.dumps({"AlarmName": "q-failures", "NewStateValue": "ALARM"})}}
-        self.assertEqual(AlertNotification.from_sns_record(good).alarm_name, "q-failures")
+        alarm = {"Sns": {"Message": json.dumps({"AlarmName": "q-failures", "NewStateValue": "ALARM"})}}
+        self.assertEqual(AlertNotification.from_sns_record(alarm).alarm_name, "q-failures")
         with self.assertRaises(ValueError):
             AlertNotification.from_sns_record({"Sns": {"Message": "{}"}})
 
     def test_settings_map_alarm_names_to_kinds(self):
-        self.assertIs(settings().kind_for_alarm("q-stalled"), AlertKind.STALLED)
-        self.assertIsNone(settings().kind_for_alarm("other"))
+        self.assertIs(alert_settings().alarm_kind_for("q-stalled"), AlarmKind.STALLED)
+        self.assertIsNone(alert_settings().alarm_kind_for("other"))
+
+
+class TimeFormatTests(unittest.TestCase):
+    def test_formats_winter_and_summer_in_eastern_time(self):
+        self.assertEqual(
+            format_moment(datetime(2026, 11, 27, 15, 0, tzinfo=timezone.utc), EASTERN), "Nov 27, 2026, 10:00 AM EST"
+        )
+        self.assertEqual(
+            format_moment(datetime(2026, 7, 4, 16, 5, tzinfo=timezone.utc), EASTERN), "Jul 4, 2026, 12:05 PM EDT"
+        )
+
+    def test_parses_the_state_change_time_cloudwatch_sends(self):
+        self.assertEqual(
+            parse_state_change_time("2026-11-27T15:00:00.000+0000"), datetime(2026, 11, 27, 15, 0, tzinfo=timezone.utc)
+        )
+        self.assertIsNone(parse_state_change_time("not a time"))
+        self.assertIsNone(parse_state_change_time(None))
 
 
 if __name__ == "__main__":

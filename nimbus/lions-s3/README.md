@@ -2,7 +2,7 @@
 
 Last updated: 2026-12-22
 
-Status: built and tested. Ready for the first deployment.
+Status: built and tested locally. Not deployed yet.
 
 This document is for the Nimbus team. It explains what the solution does, how to run it, and what it costs. Design history and decisions are in `proposed-design.md`.
 
@@ -80,7 +80,7 @@ Open the CloudWatch dashboard `lions` in the GovCloud console. It shows:
 - Files waiting in the LIONS queue.
 - The age of the oldest waiting message, in hours.
 - The age of the LIONS key, in days. It goes back to 0 when you save a new key in the secret. It measures when you installed the key. Rotate by day 90.
-- Files saved, skipped, and failed, over time.
+- Files saved, files skipped, and messages that failed, over time.
 - Consumer runs and errors.
 - The state of the three alarms.
 
@@ -108,7 +108,7 @@ LIONS puts a message in its dead-letter queue after 5 failed tries. Nimbus canno
 | The email says the landing bucket denied access | A permission changed on the landing bucket or its encryption key. Check the bucket policy |
 | Messages pile up but nothing fails | The schedule is off, or runs do not start. Check the rule `lions-schedule` |
 | A file in the bucket is older than expected | By design. The consumer never replaces a newer version with an older one |
-| No alert email arrives | Open the log group `/aws/lambda/lions-notifier`. A `Failed to send` line names the error |
+| No alert email arrives | Open the log group `/aws/lambda/lions-notifier`. An `alert_email_failed` line names the error |
 
 ## Tasks
 
@@ -189,20 +189,32 @@ Run all commands from the root of the `arl-cloud` repository. Replace `<profile>
 aws cloudformation deploy --profile <profile> --region us-gov-west-1 --stack-name nimbus-lions-storage --template-file nimbus/lions-s3/consumer/lions-storage.yaml --parameter-overrides LandingBucketName=lions-landing-663684808208-us-gov-west-1-an --tags Project=LIONS Owner=pgs16 "Purpose=LIONS file delivery to Nimbus" CreatedBy=jbt8
 ```
 
-2. Package the program code. This uploads the code to the packaging bucket `lions-packaging-663684808208-us-gov-west-1-an`.
+2. Install the libraries the consumer needs. This downloads them from the ARL Artifactory copy of PyPI and puts them in the `lambda` folder. Git ignores them. The Nimbus VPC is not involved, and the deployed functions download nothing.
+
+```
+python -m pip install --requirement nimbus/lions-s3/consumer/lambda/requirements.txt --target nimbus/lions-s3/consumer/lambda --index-url https://artifactory.arl.psu.edu/artifactory/api/pypi/pypi/simple --platform manylinux2014_x86_64 --implementation cp --python-version 3.14 --only-binary=:all: --upgrade
+```
+
+3. Install the libraries the notifier needs.
+
+```
+python -m pip install --requirement nimbus/lions-s3/consumer/notifier/requirements.txt --target nimbus/lions-s3/consumer/notifier --index-url https://artifactory.arl.psu.edu/artifactory/api/pypi/pypi/simple --platform manylinux2014_x86_64 --implementation cp --python-version 3.14 --only-binary=:all: --upgrade
+```
+
+4. Package the program code. This uploads the code to the packaging bucket `lions-packaging-663684808208-us-gov-west-1-an`.
 
 ```
 aws cloudformation package --profile <profile> --region us-gov-west-1 --template-file nimbus/lions-s3/consumer/lions-consumer.yaml --s3-bucket lions-packaging-663684808208-us-gov-west-1-an --s3-prefix lions-consumer --output-template-file nimbus/lions-s3/consumer/packaged.yaml
 ```
 
-3. Deploy the consumer stack. The first time, keep `ScheduleState=DISABLED`. The secret is empty until you set it.
+5. Deploy the consumer stack. The first time, keep `ScheduleState=DISABLED`. The secret is empty until you set it.
 
 ```
 aws cloudformation deploy --profile <profile> --region us-gov-west-1 --stack-name nimbus-lions-consumer --template-file nimbus/lions-s3/consumer/packaged.yaml --capabilities CAPABILITY_IAM --parameter-overrides VpcId=vpc-0660f5cd346717899 SubnetIds=subnet-0f563198031fa7f8e,subnet-07d8abc9b9777c2d0,subnet-0c372148b9a502c63 LandingBucketName=lions-landing-663684808208-us-gov-west-1-an AlertToAddress=jbt8@arl.psu.edu ScheduleState=DISABLED --tags Project=LIONS Owner=pgs16 "Purpose=LIONS file delivery to Nimbus" CreatedBy=jbt8
 ```
 
-4. Set the LIONS key. See "Set the LIONS key (first time)".
-5. Run step 3 again without `ScheduleState=DISABLED`. The schedule turns on.
+6. Set the LIONS key. See "Set the LIONS key (first time)".
+7. Run step 5 again without `ScheduleState=DISABLED`. The schedule turns on.
 
 Requirements: the role `ARL-SES-Sender-Alerts` must exist in the account. It does. The deploy needs permission to create IAM roles, because the stack creates two.
 

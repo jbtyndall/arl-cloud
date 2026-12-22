@@ -1,0 +1,25 @@
+{{ state_text }}: {{ title }}
+{{ when }}
+{{ where }}
+
+SUMMARY
+{{ content.summary_paragraphs | join("\n\n") }}
+{% if content.details_title %}
+
+{{ content.details_title }}
+{% for group in content.detail_groups %}
+{% for label, value in group %}
+{{ label }}: {{ value }}
+{% endfor %}
+
+{% endfor %}
+{% if content.note %}
+{{ content.note }}
+
+{% endif %}
+{% for action in content.actions %}
+{{ action }}
+{% endfor %}
+{% endif %}
+
+{{ footer }}

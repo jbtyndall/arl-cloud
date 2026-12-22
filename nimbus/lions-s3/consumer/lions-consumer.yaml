@@ -1,7 +1,7 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
-  Nimbus consumer for the LIONS S3 delivery. Deploy lions-storage.yaml first, because it creates the landing bucket. A scheduled Lambda reads the partner's SQS queue,
-  copies each new file from the partner's bucket (commercial AWS) into a landing bucket, then deletes the
+  Nimbus consumer for the LIONS S3 delivery. Deploy lions-storage.yaml first, because it creates the landing bucket. A scheduled Lambda reads the LIONS SQS queue,
+  copies each new file from the LIONS bucket (commercial AWS) into a landing bucket, then deletes the
   queue message. Deploy to the Nimbus account (us-gov-west-1). See nimbus/lions-s3/consumer/README.md.
 
 Parameters:
@@ -13,19 +13,33 @@ Parameters:
   SourceQueueUrl:
     Type: String
     Default: https://sqs.us-east-1.amazonaws.com/917675236642/lions-object-events
-    Description: URL of the partner's SQS queue.
+    Description: URL of the LIONS SQS queue.
   SourceBucketName:
     Type: String
     Default: lions-917675236642-us-east-1-an
-    Description: Name of the partner's delivery bucket.
+    Description: Name of the LIONS delivery bucket.
   SourceRegion:
     Type: String
     Default: us-east-1
-    Description: Region of the partner's queue and bucket.
-  PartnerSecretName:
+    Description: Region of the LIONS queue and bucket.
+  SourceSecretName:
     Type: String
     Default: lions/consumer
-    Description: Name of the Secrets Manager secret that holds the partner's access key. The stack creates it empty.
+    Description: Name of the Secrets Manager secret that holds the LIONS access key. The stack creates it empty.
+  SourceDeadLetterReceiveLimit:
+    Type: Number
+    Default: 5
+    MinValue: 2
+    Description: How many times LIONS offers a message before it moves the message to its dead-letter queue. LIONS sets this value.
+  SourceRetentionDays:
+    Type: Number
+    Default: 7
+    MinValue: 1
+    Description: How many days LIONS keeps old file versions before it deletes them. LIONS sets this value. The alert emails quote it.
+  EmailTimeZone:
+    Type: String
+    Default: America/New_York
+    Description: Time zone for the times in the alert emails. Use an IANA name.
   VpcId:
     Type: AWS::EC2::VPC::Id
     Description: VPC the Lambda runs in. It needs a route to the internet through the ITS transit gateway.
@@ -94,7 +108,7 @@ Parameters:
   SubjectPrefix:
     Type: String
     Default: LIONS
-    Description: 'Text before the colon in every alert subject. Subjects look like "[ALARM] LIONS: A file could not be copied".'
+    Description: 'Text before the colon in every alert subject. Subjects look like "[PROBLEM] LIONS: A file could not be copied".'
   FailureSubject:
     Type: String
     Default: A file could not be copied
@@ -111,7 +125,7 @@ Parameters:
     Type: Number
     Default: 120
     MinValue: 1
-    Description: Alarm if a message older than this many hours is still in the queue. The partner removes old file versions after 7 days (168 hours).
+    Description: Alarm if a message older than this many hours is still in the queue. LIONS removes old file versions after 7 days (168 hours).
   StalledAlarmHours:
     Type: Number
     Default: 6
@@ -134,11 +148,11 @@ Conditions:
   UseBoundary: !Not [!Equals [!Ref PermissionsBoundaryArn, ""]]
 
 Resources:
-  PartnerSecret:
+  SourceSecret:
     Type: AWS::SecretsManager::Secret
     Properties:
-      Name: !Ref PartnerSecretName
-      Description: Access key for the partner's IAM user, as JSON with access_key_id and secret_access_key. Rotates every 90 days.
+      Name: !Ref SourceSecretName
+      Description: Access key for the LIONS IAM user, as JSON with access_key_id and secret_access_key. Rotates every 90 days.
 
   FunctionLogGroup:
     Type: AWS::Logs::LogGroup
@@ -156,7 +170,7 @@ Resources:
           FromPort: 443
           ToPort: 443
           CidrIp: 0.0.0.0/0
-          Description: HTTPS to the partner (through the firewall), S3, and Secrets Manager
+          Description: HTTPS to LIONS (through the firewall), S3, and Secrets Manager
 
   FunctionRole:
     Type: AWS::IAM::Role
@@ -189,10 +203,10 @@ Resources:
                   - ec2:AssignPrivateIpAddresses
                   - ec2:UnassignPrivateIpAddresses
                 Resource: "*"
-              - Sid: ReadPartnerKey
+              - Sid: ReadSourceKey
                 Effect: Allow
                 Action: secretsmanager:GetSecretValue
-                Resource: !Ref PartnerSecret
+                Resource: !Ref SourceSecret
               - Sid: ListLandingBucket
                 Effect: Allow
                 Action: s3:ListBucket
@@ -236,11 +250,13 @@ Resources:
           SOURCE_QUEUE_URL: !Ref SourceQueueUrl
           SOURCE_BUCKET_NAME: !Ref SourceBucketName
           SOURCE_REGION: !Ref SourceRegion
-          PARTNER_SECRET_NAME: !Ref PartnerSecretName
-          LANDING_BUCKET_NAME: !Ref LandingBucketName
+          SOURCE_SECRET_NAME: !Ref SourceSecretName
+          SOURCE_DEAD_LETTER_RECEIVE_LIMIT: !Ref SourceDeadLetterReceiveLimit
+          DESTINATION_BUCKET_NAME: !Ref LandingBucketName
           WORKER_THREADS: !Ref WorkerThreads
           MIN_SECONDS_TO_RECEIVE: "300"
-          METRICS_NAMESPACE: !Sub "${ResourcePrefix}/consumer"
+          POWERTOOLS_SERVICE_NAME: !Sub "${ResourcePrefix}-consumer"
+          POWERTOOLS_METRICS_NAMESPACE: !Sub "${ResourcePrefix}/consumer"
 
   ConsumerInvokeConfig:
     Type: AWS::Lambda::EventInvokeConfig
@@ -334,7 +350,16 @@ Resources:
           SES_SENDER_ROLE_ARN: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${SesSenderRoleName}"
           SES_IDENTITY_ARN: !Ref SesIdentityArn
           CONSUMER_LOG_GROUP: !Ref FunctionLogGroup
-          LANDING_BUCKET_NAME: !Ref LandingBucketName
+          DESTINATION_BUCKET_NAME: !Ref LandingBucketName
+          EMAIL_TIME_ZONE: !Ref EmailTimeZone
+          SOURCE_DEAD_LETTER_RECEIVE_LIMIT: !Ref SourceDeadLetterReceiveLimit
+          SOURCE_RETENTION_DAYS: !Ref SourceRetentionDays
+          LOG_LOOKBACK_DAYS: "3"
+          FAILED_FILE_WINDOW_MINUTES: "30"
+          LATEST_PROBLEM_WINDOW_HOURS: "2"
+          TRANSFER_NOT_RUNNING_MINUTES: "30"
+          MAX_FILES_LISTED: "10"
+          POWERTOOLS_SERVICE_NAME: !Sub "${ResourcePrefix}-notifier"
 
   AlarmTopic:
     Type: AWS::SNS::Topic
@@ -356,7 +381,7 @@ Resources:
     Type: AWS::CloudWatch::Alarm
     Properties:
       AlarmName: !Sub "${ResourcePrefix}-failures"
-      AlarmDescription: A file failed to copy, or the whole run failed. Check the consumer log group for action=copy_failed or an error.
+      AlarmDescription: A file failed to copy, or the whole run failed. Check the consumer log group for message_failed or run_failed.
       ComparisonOperator: GreaterThanOrEqualToThreshold
       Threshold: 1
       EvaluationPeriods: !Ref FailureAlarmQuietPeriods
@@ -383,7 +408,10 @@ Resources:
           MetricStat:
             Metric:
               Namespace: !Sub "${ResourcePrefix}/consumer"
-              MetricName: FilesFailed
+              MetricName: MessagesFailed
+              Dimensions:
+                - Name: service
+                  Value: !Sub "${ResourcePrefix}-consumer"
             Period: 300
             Stat: Sum
         - Id: failures
@@ -395,7 +423,7 @@ Resources:
     Type: AWS::CloudWatch::Alarm
     Properties:
       AlarmName: !Sub "${ResourcePrefix}-old-messages"
-      AlarmDescription: A message is getting old. The partner purges old file versions after 7 days, so files may be lost if this is not cleared.
+      AlarmDescription: A message is getting old. LIONS purges old file versions after 7 days, so files may be lost if this is not cleared.
       EvaluationPeriods: 1
       Threshold: !Ref MessageAgeAlarmHours
       ComparisonOperator: GreaterThanOrEqualToThreshold
@@ -411,6 +439,9 @@ Resources:
             Metric:
               Namespace: !Sub "${ResourcePrefix}/consumer"
               MetricName: MessageAgeSecondsMax
+              Dimensions:
+                - Name: service
+                  Value: !Sub "${ResourcePrefix}-consumer"
             Period: 3600
             Stat: Maximum
         - Id: ageHours
@@ -422,7 +453,7 @@ Resources:
     Type: AWS::CloudWatch::Alarm
     Properties:
       AlarmName: !Sub "${ResourcePrefix}-stalled"
-      AlarmDescription: No file was saved while messages are waiting, or the consumer stopped running. Check that the schedule is enabled and the firewall allows the partner.
+      AlarmDescription: No file was saved while messages are waiting, or the consumer stopped running. Check that the schedule is enabled and the firewall allows LIONS.
       ComparisonOperator: GreaterThanOrEqualToThreshold
       Threshold: 1
       EvaluationPeriods: !Ref StalledAlarmHours
@@ -439,6 +470,9 @@ Resources:
             Metric:
               Namespace: !Sub "${ResourcePrefix}/consumer"
               MetricName: QueueDepth
+              Dimensions:
+                - Name: service
+                  Value: !Sub "${ResourcePrefix}-consumer"
             Period: 3600
             Stat: Maximum
         - Id: saved
@@ -447,6 +481,9 @@ Resources:
             Metric:
               Namespace: !Sub "${ResourcePrefix}/consumer"
               MetricName: FilesSaved
+              Dimensions:
+                - Name: service
+                  Value: !Sub "${ResourcePrefix}-consumer"
             Period: 3600
             Stat: Sum
         - Id: stalled
@@ -464,35 +501,35 @@ Resources:
             {"type": "metric", "x": 0, "y": 0, "width": 6, "height": 4, "properties": {
               "title": "Files saved in the last 24 hours", "view": "singleValue", "region": "${AWS::Region}",
               "period": 86400, "stat": "Sum",
-              "metrics": [["${ResourcePrefix}/consumer", "FilesSaved"]]}},
+              "metrics": [["${ResourcePrefix}/consumer", "FilesSaved", "service", "${ResourcePrefix}-consumer"]]}},
             {"type": "metric", "x": 6, "y": 0, "width": 6, "height": 4, "properties": {
               "title": "Files waiting in the queue", "view": "singleValue", "region": "${AWS::Region}",
               "period": 300, "stat": "Maximum", "setPeriodToTimeRange": false,
-              "metrics": [["${ResourcePrefix}/consumer", "QueueDepth"]]}},
+              "metrics": [["${ResourcePrefix}/consumer", "QueueDepth", "service", "${ResourcePrefix}-consumer"]]}},
             {"type": "metric", "x": 12, "y": 0, "width": 6, "height": 4, "properties": {
               "title": "Oldest waiting message (hours)", "view": "singleValue", "region": "${AWS::Region}",
               "period": 3600, "stat": "Maximum",
               "metrics": [[{"expression": "ageSeconds / 3600", "label": "Hours", "id": "ageHours"}],
-                          ["${ResourcePrefix}/consumer", "MessageAgeSecondsMax", {"id": "ageSeconds", "visible": false}]]}},
+                          ["${ResourcePrefix}/consumer", "MessageAgeSecondsMax", "service", "${ResourcePrefix}-consumer", {"id": "ageSeconds", "visible": false}]]}},
             {"type": "metric", "x": 18, "y": 0, "width": 6, "height": 4, "properties": {
               "title": "LIONS key age in days (rotate every 90)", "view": "singleValue", "region": "${AWS::Region}",
               "period": 3600, "stat": "Maximum", "sparkline": true,
-              "metrics": [["${ResourcePrefix}/consumer", "KeyAgeDays"]]}},
+              "metrics": [["${ResourcePrefix}/consumer", "KeyAgeDays", "service", "${ResourcePrefix}-consumer"]]}},
             {"type": "metric", "x": 0, "y": 4, "width": 12, "height": 6, "properties": {
-              "title": "Files saved, skipped, and failed (per 5 minutes)", "view": "timeSeries", "region": "${AWS::Region}",
+              "title": "Files saved and skipped, and messages that failed (per 5 minutes)", "view": "timeSeries", "region": "${AWS::Region}",
               "period": 300, "stat": "Sum",
-              "metrics": [["${ResourcePrefix}/consumer", "FilesSaved"],
-                          ["${ResourcePrefix}/consumer", "FilesSkipped"],
-                          ["${ResourcePrefix}/consumer", "FilesFailed"]]}},
+              "metrics": [["${ResourcePrefix}/consumer", "FilesSaved", "service", "${ResourcePrefix}-consumer"],
+                          ["${ResourcePrefix}/consumer", "FilesSkipped", "service", "${ResourcePrefix}-consumer"],
+                          ["${ResourcePrefix}/consumer", "MessagesFailed", "service", "${ResourcePrefix}-consumer"]]}},
             {"type": "metric", "x": 12, "y": 4, "width": 12, "height": 6, "properties": {
               "title": "Files waiting in the queue over time", "view": "timeSeries", "region": "${AWS::Region}",
               "period": 300, "stat": "Maximum",
-              "metrics": [["${ResourcePrefix}/consumer", "QueueDepth"]]}},
+              "metrics": [["${ResourcePrefix}/consumer", "QueueDepth", "service", "${ResourcePrefix}-consumer"]]}},
             {"type": "metric", "x": 0, "y": 10, "width": 12, "height": 6, "properties": {
               "title": "Oldest waiting message (hours) over time", "view": "timeSeries", "region": "${AWS::Region}",
               "period": 3600, "stat": "Maximum",
               "metrics": [[{"expression": "ageSeconds / 3600", "label": "Hours", "id": "ageHours"}],
-                          ["${ResourcePrefix}/consumer", "MessageAgeSecondsMax", {"id": "ageSeconds", "visible": false}]],
+                          ["${ResourcePrefix}/consumer", "MessageAgeSecondsMax", "service", "${ResourcePrefix}-consumer", {"id": "ageSeconds", "visible": false}]],
               "annotations": {"horizontal": [{"label": "Alarm limit", "value": ${MessageAgeAlarmHours}}]}}},
             {"type": "metric", "x": 12, "y": 10, "width": 12, "height": 6, "properties": {
               "title": "Consumer runs and errors (per 5 minutes)", "view": "timeSeries", "region": "${AWS::Region}",
@@ -509,9 +546,9 @@ Outputs:
   LandingBucketName:
     Description: Bucket that receives the files.
     Value: !Ref LandingBucketName
-  PartnerSecretArn:
-    Description: Secret that holds the partner's access key. Set its value after the first deploy.
-    Value: !Ref PartnerSecret
+  SourceSecretArn:
+    Description: Secret that holds the LIONS access key. Set its value after the first deploy.
+    Value: !Ref SourceSecret
   FunctionName:
     Description: Consumer Lambda.
     Value: !Ref ConsumerFunction

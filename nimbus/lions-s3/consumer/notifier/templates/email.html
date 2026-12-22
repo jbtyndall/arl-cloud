@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>{{ subject }}</title></head>
+<body style="margin:0;padding:0;background-color:#f2f4f7;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f2f4f7;">
+<tr><td align="center" style="padding:24px 12px;">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background-color:#ffffff;border:1px solid #d0d5dd;font-family:Segoe UI,Arial,sans-serif;color:#101828;">
+<tr><td style="background-color:{{ state_color }};color:#ffffff;padding:14px 24px;font-size:14px;font-weight:bold;letter-spacing:1px;">{{ state_text }}</td></tr>
+<tr><td style="padding:24px 24px 8px 24px;font-size:20px;font-weight:bold;">{{ title }}</td></tr>
+<tr><td style="padding:0 24px 20px 24px;font-size:13px;color:#475467;">{{ when }}<br>{{ where }}</td></tr>
+<tr><td style="padding:0 24px 4px 24px;font-size:12px;font-weight:bold;letter-spacing:1px;color:#475467;">SUMMARY</td></tr>
+<tr><td style="padding:0 24px 24px 24px;font-size:15px;line-height:22px;">
+{% for paragraph in content.summary_paragraphs %}
+<p style="margin:0 0 12px 0;">{{ paragraph }}</p>
+{% endfor %}
+</td></tr>
+{% if content.details_title %}
+<tr><td style="padding:0 24px 4px 24px;font-size:12px;font-weight:bold;letter-spacing:1px;color:#475467;">{{ content.details_title }}</td></tr>
+<tr><td style="padding:0 24px 24px 24px;font-size:15px;line-height:22px;">
+{% for group in content.detail_groups %}
+<p style="margin:0 0 16px 0;">
+{% for label, value in group %}
+<strong>{{ label }}:</strong> {{ value }}{% if not loop.last %}<br>{% endif %}
+
+{% endfor %}
+</p>
+{% endfor %}
+{% if content.note %}
+<p style="margin:0 0 16px 0;">{{ content.note }}</p>
+{% endif %}
+{% for action in content.actions %}
+<p style="margin:0 0 12px 0;"><strong>{{ action }}</strong></p>
+{% endfor %}
+</td></tr>
+{% endif %}
+<tr><td style="padding:14px 24px;border-top:1px solid #eaecf0;font-size:12px;color:#667085;">{{ footer }}</td></tr>
+</table>
+</td></tr></table>
+</body></html>

@@ -1,49 +1,88 @@
-"""Lambda entry point: turns the copy's CloudWatch alarms into plain-language HTML emails sent through SES.
-
-It runs outside the VPC on purpose. The alarm that says the network path is broken must not depend on that
-network path to be delivered.
-"""
-
 from datetime import datetime, timezone
 from typing import Optional
-from uuid import uuid4
 
 import boto3
+from aws_lambda_powertools import Logger
 
-from alert_content_builder import build_content
-from alert_eastern_time import format_moment, parse_state_change_time
+from alert_content import build_content
 from alert_email_renderer import build_subject, render_email
-from alert_findings import AlertFindings
 from alert_log_reader import AlertLogReader
-from alert_notification import AlertNotification
+from alert_models import AlertNotification, LogReport
 from alert_settings import AlertSettings
+from alert_time import format_moment, parse_state_change_time
 
-SES_SESSION_NAME = "lions-alert-notifier"
+RECOVERY_STATE = "OK"
 
-
-def log(level: str, run_id: str, message: str) -> None:
-    """Write one log line in the standard ARL format.
-
-    Args:
-        level: Severity label, for example INFO or ERROR.
-        run_id: Short identifier that ties together all lines from one invocation.
-        message: Text to log.
-    """
-    timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
-    print(f"[{timestamp}] [{level:<5}] [{run_id}] {message}")
+logger = Logger()
 
 
-def ses_client_for_sender_role(settings: AlertSettings):
-    """Create an SES client that uses the shared ARL-SES-Sender role.
+@logger.inject_lambda_context
+def lambda_handler(event, context):
+    settings = AlertSettings.from_environment()
+    ses_client = _ses_client_for_sender_role(settings, session_name=context.function_name)
 
-    Args:
-        settings: Notifier settings.
+    send_failures = []
+    for record in event["Records"]:
+        try:
+            _send_alert_email(record, settings, ses_client)
+        except Exception as error:
+            logger.exception("alert_email_failed")
+            send_failures.append(error)
+    if send_failures:
+        raise ExceptionGroup("Some alert emails could not be sent.", send_failures)
 
-    Returns:
-        A boto3 SESv2 client with the sender role's temporary credentials.
-    """
+
+def _send_alert_email(sns_record: dict, settings: AlertSettings, ses_client) -> None:
+    notification = AlertNotification.from_sns_record(sns_record)
+    alarm_kind = settings.alarm_kind_for(notification.alarm_name)
+    if alarm_kind is None:
+        raise ValueError(f"Alarm {notification.alarm_name} is not one of the LIONS alarms.")
+    alarm_changed_at = parse_state_change_time(notification.state_change_time) or datetime.now(timezone.utc)
+    is_recovery = notification.new_state == RECOVERY_STATE
+    report = None if is_recovery else _read_log_report(settings, alarm_changed_at)
+
+    content = build_content(alarm_kind, is_recovery, settings, report, alarm_changed_at)
+    subject = build_subject(settings, alarm_kind, notification.new_state)
+    text_body, html_body = render_email(
+        subject,
+        notification.new_state,
+        format_moment(alarm_changed_at, settings.time_zone),
+        f"Account {notification.account_id}, {notification.region}",
+        content,
+    )
+    response = ses_client.send_email(
+        FromEmailAddress=settings.sender,
+        FromEmailAddressIdentityArn=settings.ses_identity_arn,
+        Destination={"ToAddresses": settings.recipients},
+        Content={
+            "Simple": {
+                "Subject": {"Data": subject},
+                "Body": {"Text": {"Data": text_body}, "Html": {"Data": html_body}},
+            }
+        },
+    )
+    logger.info(
+        "alert_email_sent",
+        alarm=notification.alarm_name,
+        state=notification.new_state,
+        sender=settings.sender,
+        recipients=settings.recipients,
+        subject=subject,
+        ses_message_id=response["MessageId"],
+    )
+
+
+def _read_log_report(settings: AlertSettings, alarm_changed_at: datetime) -> Optional[LogReport]:
+    try:
+        return AlertLogReader(boto3.client("logs"), settings).read(alarm_changed_at, datetime.now(timezone.utc))
+    except Exception:
+        logger.exception("consumer_log_unreadable")
+        return None
+
+
+def _ses_client_for_sender_role(settings: AlertSettings, session_name: str):
     credentials = boto3.client("sts").assume_role(
-        RoleArn=settings.ses_sender_role_arn, RoleSessionName=SES_SESSION_NAME
+        RoleArn=settings.ses_sender_role_arn, RoleSessionName=session_name
     )["Credentials"]
     return boto3.client(
         "sesv2",
@@ -51,79 +90,3 @@ def ses_client_for_sender_role(settings: AlertSettings):
         aws_secret_access_key=credentials["SecretAccessKey"],
         aws_session_token=credentials["SessionToken"],
     )
-
-
-def read_findings(settings: AlertSettings, run_id: str, anchor: datetime) -> Optional[AlertFindings]:
-    """Read what the log says. A failure here must never stop the alert from going out.
-
-    Args:
-        settings: Notifier settings.
-        run_id: Identifier for log lines.
-        anchor: When the alarm changed state.
-
-    Returns:
-        The findings, or None if the log could not be read.
-    """
-    try:
-        reader = AlertLogReader(boto3.client("logs"), settings.consumer_log_group)
-        return reader.read(anchor, datetime.now(timezone.utc))
-    except Exception as error:
-        log("WARN", run_id, f"Could not read the copy's log. Error={type(error).__name__}: {error}")
-        return None
-
-
-def lambda_handler(event, context):
-    """Email every alarm notification in the SNS event.
-
-    Args:
-        event: SNS event with a Records list.
-        context: Lambda context object. Not used.
-
-    Raises:
-        Exception: Any failure is logged and re-raised so Lambda retries the delivery.
-    """
-    run_id = uuid4().hex[:6].upper()
-    settings = AlertSettings.from_environment()
-    ses_client = None
-
-    for record in event["Records"]:
-        try:
-            notification = AlertNotification.from_sns_record(record)
-            kind = settings.kind_for_alarm(notification.alarm_name)
-            if kind is None:
-                raise ValueError(f"Alarm {notification.alarm_name} is not one of the LIONS alarms.")
-            anchor = parse_state_change_time(notification.state_change_time) or datetime.now(timezone.utc)
-            is_recovery = notification.new_state == "OK"
-            findings = None if is_recovery else read_findings(settings, run_id, anchor)
-            content = build_content(kind, is_recovery, settings, findings, anchor)
-            subject = build_subject(settings, kind, notification.new_state)
-            text_body, html_body = render_email(
-                subject,
-                notification.new_state,
-                f"{notification.old_state} -> {notification.new_state}",
-                format_moment(anchor),
-                f"Account {notification.account_id}, {notification.region}",
-                content,
-            )
-            ses_client = ses_client or ses_client_for_sender_role(settings)
-            response = ses_client.send_email(
-                FromEmailAddress=settings.sender,
-                FromEmailAddressIdentityArn=settings.ses_identity_arn,
-                Destination={"ToAddresses": settings.recipients},
-                Content={
-                    "Simple": {
-                        "Subject": {"Data": subject},
-                        "Body": {"Text": {"Data": text_body}, "Html": {"Data": html_body}},
-                    }
-                },
-            )
-            log(
-                "INFO",
-                run_id,
-                f"Sent an alert email through SES. Alarm={notification.alarm_name} State={notification.new_state} "
-                f"From={settings.sender} To={','.join(settings.recipients)} Subject={subject} "
-                f"MessageId={response['MessageId']}",
-            )
-        except Exception as error:
-            log("ERROR", run_id, f"Failed to send an alert email. Error={type(error).__name__}: {error}")
-            raise

@@ -1,0 +1,6 @@
+*
+!.gitignore
+!*.py
+!requirements.txt
+!templates/
+!templates/*

@@ -1,84 +1,66 @@
-"""Settings for the alert notifier, read from the Lambda environment."""
-
 import os
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import Dict, List, Optional
+from zoneinfo import ZoneInfo
 
-from alert_kind import AlertKind
+from alert_models import AlarmKind
 
 
 @dataclass(frozen=True)
 class AlertSettings:
-    """Everything the notifier needs to build and send an email.
-
-    Attributes:
-        sender: From address, with no display name.
-        recipients: To addresses.
-        subject_prefix: Text before the colon in every subject, for example LIONS.
-        subjects: Subject text for each alarm kind. A {hours} placeholder is replaced with the alarm's hours.
-        alarm_names: Alarm name for each alarm kind.
-        hours: The configured hours for the old-messages and stalled alarms.
-        ses_sender_role_arn: Role the notifier assumes to send through the central SES identity.
-        ses_identity_arn: ARN of the central SES identity.
-        consumer_log_group: Log group the copy writes to.
-        landing_bucket_name: Landing bucket, shown when it denies a write.
-    """
-
     sender: str
     recipients: List[str]
     subject_prefix: str
-    subjects: Dict[AlertKind, str]
-    alarm_names: Dict[AlertKind, str]
-    hours: Dict[AlertKind, int]
+    subjects: Dict[AlarmKind, str]
+    alarm_names: Dict[AlarmKind, str]
+    alarm_hours: Dict[AlarmKind, int]
     ses_sender_role_arn: str
     ses_identity_arn: str
     consumer_log_group: str
-    landing_bucket_name: str
+    destination_bucket_name: str
+    time_zone: ZoneInfo
+    source_dead_letter_receive_limit: int
+    source_retention_days: int
+    log_lookback: timedelta
+    failed_file_window: timedelta
+    latest_problem_window: timedelta
+    transfer_not_running_after: timedelta
+    max_files_listed: int
 
     @staticmethod
     def from_environment() -> "AlertSettings":
-        """Read the settings from environment variables.
-
-        Returns:
-            The settings.
-
-        Raises:
-            KeyError: If a required variable is missing.
-        """
         return AlertSettings(
             sender=os.environ["ALERT_FROM"],
             recipients=[address.strip() for address in os.environ["ALERT_TO"].split(",") if address.strip()],
             subject_prefix=os.environ["SUBJECT_PREFIX"],
             subjects={
-                AlertKind.FAILURE: os.environ["FAILURE_SUBJECT"],
-                AlertKind.OLD_MESSAGES: os.environ["OLD_MESSAGES_SUBJECT"],
-                AlertKind.STALLED: os.environ["STALLED_SUBJECT"],
+                AlarmKind.FAILURE: os.environ["FAILURE_SUBJECT"],
+                AlarmKind.OLD_MESSAGES: os.environ["OLD_MESSAGES_SUBJECT"],
+                AlarmKind.STALLED: os.environ["STALLED_SUBJECT"],
             },
             alarm_names={
-                AlertKind.FAILURE: os.environ["FAILURE_ALARM_NAME"],
-                AlertKind.OLD_MESSAGES: os.environ["OLD_MESSAGES_ALARM_NAME"],
-                AlertKind.STALLED: os.environ["STALLED_ALARM_NAME"],
+                AlarmKind.FAILURE: os.environ["FAILURE_ALARM_NAME"],
+                AlarmKind.OLD_MESSAGES: os.environ["OLD_MESSAGES_ALARM_NAME"],
+                AlarmKind.STALLED: os.environ["STALLED_ALARM_NAME"],
             },
-            hours={
-                AlertKind.OLD_MESSAGES: int(os.environ["OLD_MESSAGES_HOURS"]),
-                AlertKind.STALLED: int(os.environ["STALLED_HOURS"]),
+            alarm_hours={
+                AlarmKind.OLD_MESSAGES: int(os.environ["OLD_MESSAGES_HOURS"]),
+                AlarmKind.STALLED: int(os.environ["STALLED_HOURS"]),
             },
             ses_sender_role_arn=os.environ["SES_SENDER_ROLE_ARN"],
             ses_identity_arn=os.environ["SES_IDENTITY_ARN"],
             consumer_log_group=os.environ["CONSUMER_LOG_GROUP"],
-            landing_bucket_name=os.environ["LANDING_BUCKET_NAME"],
+            destination_bucket_name=os.environ["DESTINATION_BUCKET_NAME"],
+            time_zone=ZoneInfo(os.environ["EMAIL_TIME_ZONE"]),
+            source_dead_letter_receive_limit=int(os.environ["SOURCE_DEAD_LETTER_RECEIVE_LIMIT"]),
+            source_retention_days=int(os.environ["SOURCE_RETENTION_DAYS"]),
+            log_lookback=timedelta(days=int(os.environ["LOG_LOOKBACK_DAYS"])),
+            failed_file_window=timedelta(minutes=int(os.environ["FAILED_FILE_WINDOW_MINUTES"])),
+            latest_problem_window=timedelta(hours=int(os.environ["LATEST_PROBLEM_WINDOW_HOURS"])),
+            transfer_not_running_after=timedelta(minutes=int(os.environ["TRANSFER_NOT_RUNNING_MINUTES"])),
+            max_files_listed=int(os.environ["MAX_FILES_LISTED"]),
         )
 
-    def kind_for_alarm(self, alarm_name: str) -> Optional[AlertKind]:
-        """Find which alarm kind a CloudWatch alarm name belongs to.
-
-        Args:
-            alarm_name: The alarm name from the notification.
-
-        Returns:
-            The kind, or None if the name is not one of ours.
-        """
-        for kind, name in self.alarm_names.items():
-            if name == alarm_name:
-                return kind
-        return None
+    def alarm_kind_for(self, alarm_name: str) -> Optional[AlarmKind]:
+        return next((kind for kind, name in self.alarm_names.items() if name == alarm_name), None)

@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "wide-tracking",
+        "value": "*",
+        "files": [
+          "nimbus/lions-s3/consumer/notifier/templates/email.html"
+        ],
+        "createdAt": "2026-12-22T21:02:52.700Z",
+        "reason": "Claude triage 2026-12-22: tracking is on 12px bold uppercase section labels (SUMMARY, details title) and the state banner, not body text. Body paragraphs have no letter-spacing."
+      }
+    ]
+  }
+}

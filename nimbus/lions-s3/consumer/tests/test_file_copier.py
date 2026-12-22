@@ -1,82 +1,66 @@
-"""Tests for FileCopier: skipping, ordering, and size verification."""
-
 import io
-import sys
 import unittest
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from unittest.mock import MagicMock
 
+import sys_path_setup
 from botocore.exceptions import ClientError
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lambda"))
+from file_copier import SOURCE_MODIFIED_METADATA_KEY, SOURCE_VERSION_METADATA_KEY, FileCopier
+from models import CopyResult, SourceFile
 
-from copy_result import CopyResult  # noqa: E402
-from file_copier import SOURCE_MODIFIED_METADATA, FileCopier  # noqa: E402
-from source_file import SourceFile  # noqa: E402
-
-SOURCE_TIME = datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc)
+SOURCE_MODIFIED_AT = datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc)
 
 
-def not_found():
-    """Build the error S3 returns for a missing object.
-
-    Returns:
-        A ClientError with code 404.
-    """
+def not_found() -> ClientError:
     return ClientError({"Error": {"Code": "404", "Message": "Not Found"}}, "HeadObject")
 
 
-def build_copier(landing_head, source_size=10, saved_size=10):
-    """Create a FileCopier with fake S3 clients.
-
-    Args:
-        landing_head: Either a head_object response dictionary or an exception for the first landing head call.
-        source_size: Size the source reports.
-        saved_size: Size the landing bucket reports after the upload.
-
-    Returns:
-        A tuple of the copier, the fake source client, and the fake landing client.
-    """
+def build_copier(destination_head, source_size=10, saved_size=10):
     source = MagicMock()
-    source.head_object.return_value = {"LastModified": SOURCE_TIME, "ContentLength": source_size}
+    source.head_object.return_value = {"LastModified": SOURCE_MODIFIED_AT, "ContentLength": source_size}
     source.get_object.return_value = {"Body": io.BytesIO(b"x" * source_size)}
-    landing = MagicMock()
-    landing.head_object.side_effect = [landing_head, {"ContentLength": saved_size}]
-    return FileCopier(source, landing, "source-bucket", "landing-bucket"), source, landing
+    destination = MagicMock()
+    destination.head_object.side_effect = [destination_head, {"ContentLength": saved_size}]
+    return FileCopier(source, destination, "source-bucket", "destination-bucket"), source, destination
+
+
+def destination_modified_at(moment: datetime) -> dict:
+    return {"Metadata": {SOURCE_MODIFIED_METADATA_KEY: moment.isoformat()}}
 
 
 class FileCopierTests(unittest.TestCase):
-    """Behavior of FileCopier.copy."""
-
     def test_saves_a_new_file_with_its_source_version_recorded(self):
-        copier, _, landing = build_copier(not_found())
+        copier, _, destination = build_copier(not_found())
         result = copier.copy(SourceFile("a/b.zip", "v1"))
         self.assertIs(result, CopyResult.SAVED)
-        extra = landing.upload_fileobj.call_args.kwargs["ExtraArgs"]
-        self.assertEqual(extra["Metadata"]["source-version-id"], "v1")
-        self.assertEqual(extra["ChecksumAlgorithm"], "SHA256")
+        extra_arguments = destination.upload_fileobj.call_args.kwargs["ExtraArgs"]
+        self.assertEqual(extra_arguments["Metadata"][SOURCE_VERSION_METADATA_KEY], "v1")
+        self.assertEqual(extra_arguments["ChecksumAlgorithm"], "SHA256")
 
-    def test_skips_when_landing_has_the_same_version(self):
-        existing = {"Metadata": {SOURCE_MODIFIED_METADATA: SOURCE_TIME.isoformat()}}
-        copier, source, landing = build_copier(existing)
+    def test_records_no_version_when_the_event_has_none(self):
+        copier, _, destination = build_copier(not_found())
+        copier.copy(SourceFile("a/b.zip", None))
+        metadata = destination.upload_fileobj.call_args.kwargs["ExtraArgs"]["Metadata"]
+        self.assertNotIn(SOURCE_VERSION_METADATA_KEY, metadata)
+
+    def test_skips_when_the_destination_has_the_same_version(self):
+        copier, source, destination = build_copier(destination_modified_at(SOURCE_MODIFIED_AT))
         self.assertIs(copier.copy(SourceFile("a/b.zip", "v1")), CopyResult.SKIPPED)
         source.get_object.assert_not_called()
-        landing.upload_fileobj.assert_not_called()
+        destination.upload_fileobj.assert_not_called()
 
     def test_skips_an_older_version_that_arrives_late(self):
-        newer = (SOURCE_TIME + timedelta(hours=1)).isoformat()
-        copier, _, landing = build_copier({"Metadata": {SOURCE_MODIFIED_METADATA: newer}})
+        copier, _, destination = build_copier(destination_modified_at(SOURCE_MODIFIED_AT + timedelta(hours=1)))
         self.assertIs(copier.copy(SourceFile("a/b.zip", "v1")), CopyResult.SKIPPED)
-        landing.upload_fileobj.assert_not_called()
+        destination.upload_fileobj.assert_not_called()
 
     def test_overwrites_when_the_source_is_newer(self):
-        older = (SOURCE_TIME - timedelta(hours=1)).isoformat()
-        copier, _, landing = build_copier({"Metadata": {SOURCE_MODIFIED_METADATA: older}})
+        copier, _, destination = build_copier(destination_modified_at(SOURCE_MODIFIED_AT - timedelta(hours=1)))
         self.assertIs(copier.copy(SourceFile("a/b.zip", "v2")), CopyResult.SAVED)
-        landing.upload_fileobj.assert_called_once()
+        destination.upload_fileobj.assert_called_once()
 
-    def test_copies_when_the_landing_file_has_no_recorded_time(self):
+    def test_copies_when_the_destination_file_has_no_recorded_time(self):
         copier, _, _ = build_copier({"Metadata": {}})
         self.assertIs(copier.copy(SourceFile("a/b.zip", "v1")), CopyResult.SAVED)
 
@@ -85,9 +69,9 @@ class FileCopierTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             copier.copy(SourceFile("a/b.zip", "v1"))
 
-    def test_other_landing_errors_are_not_treated_as_missing(self):
-        denied = ClientError({"Error": {"Code": "403", "Message": "Forbidden"}}, "HeadObject")
-        copier, _, _ = build_copier(denied)
+    def test_other_destination_errors_are_not_treated_as_missing(self):
+        forbidden = ClientError({"Error": {"Code": "403", "Message": "Forbidden"}}, "HeadObject")
+        copier, _, _ = build_copier(forbidden)
         with self.assertRaises(ClientError):
             copier.copy(SourceFile("a/b.zip", "v1"))
 
