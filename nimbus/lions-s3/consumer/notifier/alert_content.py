@@ -1,16 +1,20 @@
 from datetime import datetime
 from typing import List, Optional, Tuple
 
-from alert_models import AlarmKind, EmailContent, LogReport
+from alert_models import AlarmKind, EmailContent, FailedFile, LogReport
 from alert_settings import AlertSettings
 from alert_time import format_moment
 
 CATEGORY_SOURCE_KEY_REJECTED = "source_key_rejected"
 CATEGORY_SOURCE_UNREACHABLE = "source_unreachable"
 CATEGORY_DESTINATION_DENIED = "destination_denied"
+CATEGORY_SOURCE_FILE_MISSING = "source_file_missing"
+SOURCE_MESSAGE_KEEP_DAYS = 14
 
 RECOVERY_SUMMARY = "Back to normal."
-FAILURE_SUMMARY = "A file from LIONS could not be saved. The transfer tries again on its own."
+FILE_NOT_SAVED_SUMMARY = "A file from LIONS could not be saved."
+FAILURE_SUMMARY = f"{FILE_NOT_SAVED_SUMMARY} The transfer tries again on its own."
+TRIES_TEXT = "{attempts}. The transfer stops trying {days} days after LIONS first sent the file."
 OLD_MESSAGES_SUMMARY = (
     "A file from LIONS has waited {hours} hours to be saved. LIONS deletes old files after {retention_days} days, "
     "so a file that waits too long can be lost."
@@ -30,11 +34,13 @@ UNKNOWN_TEXT = "unknown"
 SOURCE_KEY_REJECTED_TEXT = "LIONS rejected the LIONS key. LIONS may have replaced it or deleted it."
 SOURCE_UNREACHABLE_TEXT = "The connection to LIONS failed. A network or firewall problem may be blocking it."
 DESTINATION_DENIED_TEXT = "The file could not be saved in the bucket {bucket}. Permission was denied."
+SOURCE_FILE_MISSING_TEXT = "LIONS no longer has this file. It cannot be copied."
 UNEXPECTED_ERROR_TEXT = "Something unexpected went wrong: {error}"
 
 SOURCE_KEY_REJECTED_ACTION = "Ask LIONS for a new key."
 SOURCE_UNREACHABLE_ACTION = "Ask NETM to check the firewall."
 DESTINATION_DENIED_ACTION = "Check the permissions on the bucket."
+SOURCE_FILE_MISSING_ACTION = "Ask LIONS to send this file again."
 
 FAILED_FILES_TITLE = "FILES THAT FAILED"
 PROBLEM_TITLE = "PROBLEM"
@@ -64,6 +70,8 @@ def problem_text(category: str, error: str, destination_bucket_name: str) -> str
         return SOURCE_UNREACHABLE_TEXT
     if category == CATEGORY_DESTINATION_DENIED:
         return DESTINATION_DENIED_TEXT.format(bucket=destination_bucket_name)
+    if category == CATEGORY_SOURCE_FILE_MISSING:
+        return SOURCE_FILE_MISSING_TEXT
     return UNEXPECTED_ERROR_TEXT.format(error=error)
 
 
@@ -74,29 +82,20 @@ def action_text(category: str) -> Optional[str]:
         return SOURCE_UNREACHABLE_ACTION
     if category == CATEGORY_DESTINATION_DENIED:
         return DESTINATION_DENIED_ACTION
+    if category == CATEGORY_SOURCE_FILE_MISSING:
+        return SOURCE_FILE_MISSING_ACTION
     return None
 
 
 def _failure_content(settings: AlertSettings, report: Optional[LogReport]) -> EmailContent:
-    content = EmailContent(summary_paragraphs=[FAILURE_SUMMARY], details_title=PROBLEM_TITLE)
+    content = EmailContent(summary_paragraphs=[_failure_summary(report)], details_title=PROBLEM_TITLE)
     if report is None:
         content.detail_groups = [[("Problem", DETAILS_UNAVAILABLE_TEXT)]]
         return content
     if report.failed_files:
         content.details_title = FAILED_FILES_TITLE
-        limit = settings.source_dead_letter_receive_limit
         for failed_file in report.failed_files[: settings.max_files_listed]:
-            content.detail_groups.append(
-                [
-                    ("File", failed_file.key),
-                    ("Problem", problem_text(failed_file.category, failed_file.error, settings.destination_bucket_name)),
-                    (
-                        "Tries so far",
-                        f"{failed_file.attempts} of {limit}. After {limit} tries, LIONS stops offering the file.",
-                    ),
-                    ("First failed", format_moment(failed_file.first_failed_at, settings.time_zone)),
-                ]
-            )
+            content.detail_groups.append(_failed_file_rows(settings, failed_file))
         hidden_count = len(report.failed_files) - settings.max_files_listed
         content.note = f"and {hidden_count} more" if hidden_count > 0 else ""
         content.actions = _distinct_actions([failed_file.category for failed_file in report.failed_files])
@@ -110,6 +109,28 @@ def _failure_content(settings: AlertSettings, report: Optional[LogReport]) -> Em
         return content
     content.detail_groups = [[("Problem", NO_DETAILS_TEXT)]]
     return content
+
+
+def _failure_summary(report: Optional[LogReport]) -> str:
+    if report is None:
+        return FAILURE_SUMMARY
+    categories = [failed_file.category for failed_file in report.failed_files]
+    if not categories and report.latest_problem:
+        categories = [report.latest_problem.category]
+    if categories and all(category == CATEGORY_SOURCE_FILE_MISSING for category in categories):
+        return FILE_NOT_SAVED_SUMMARY
+    return FAILURE_SUMMARY
+
+
+def _failed_file_rows(settings: AlertSettings, failed_file: FailedFile) -> List[Tuple[str, str]]:
+    rows = [
+        ("File", failed_file.key),
+        ("Problem", problem_text(failed_file.category, failed_file.error, settings.destination_bucket_name)),
+    ]
+    if failed_file.category != CATEGORY_SOURCE_FILE_MISSING:
+        rows.append(("Tries so far", TRIES_TEXT.format(attempts=failed_file.attempts, days=SOURCE_MESSAGE_KEEP_DAYS)))
+    rows.append(("First failed", format_moment(failed_file.first_failed_at, settings.time_zone)))
+    return rows
 
 
 def _old_messages_content(settings: AlertSettings, report: Optional[LogReport]) -> EmailContent:

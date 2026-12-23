@@ -12,6 +12,7 @@ class Settings:
     destination_bucket_name: str
     worker_threads: int
     min_seconds_to_receive: int
+    source_dead_letter_queue_url: str
 
     @classmethod
     def from_environment(cls) -> "Settings":
@@ -24,4 +25,5 @@ class Settings:
             destination_bucket_name=os.environ["DESTINATION_BUCKET_NAME"],
             worker_threads=int(os.environ["WORKER_THREADS"]),
             min_seconds_to_receive=int(os.environ["MIN_SECONDS_TO_RECEIVE"]),
+            source_dead_letter_queue_url=os.environ["SOURCE_DEAD_LETTER_QUEUE_URL"],
         )

@@ -31,7 +31,6 @@ def alert_settings() -> AlertSettings:
         consumer_log_group="/aws/lambda/q-consumer",
         destination_bucket_name="nimbus-landing",
         time_zone=EASTERN,
-        source_dead_letter_receive_limit=5,
         source_retention_days=7,
         log_lookback=timedelta(days=3),
         failed_file_window=timedelta(minutes=30),

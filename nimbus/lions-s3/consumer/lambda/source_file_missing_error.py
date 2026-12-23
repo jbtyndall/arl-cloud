@@ -1,0 +1,2 @@
+class SourceFileMissingError(Exception):
+    pass

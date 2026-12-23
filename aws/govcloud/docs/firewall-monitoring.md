@@ -139,6 +139,15 @@ What the table shows:
 - **Hour of day.** The 12 starts are spread from 04:05 to 22:50, with 8 between 12:00 and 19:00. That is too few to read anything into.
 - **Limits.** The probe measures the management plane only. It does not show whether data-plane traffic was affected. The "passive unit" and "standby" wording earlier in this document describes the state when the remediator looked, which is after the failover. Before the failover the hung firewall was the active one (see below).
 
+### 2026-12-23 00:51 EST: active FW1 failed and FW2 did not take over (checked 2026-12-23)
+
+- `its-fw1-management-unreachable` went to ALARM at 00:56. `its-fw1-instance-status-failed` went to ALARM at 01:00.
+- The remediator stopped FW1 at 01:00:31 and started it at 01:04:52. Both alarms were `OK` at 01:08.
+- `Fw1Active` stayed 1 and `Fw2Active` stayed 0. CloudTrail shows no `AttachNetworkInterface` from 23:30 to 02:30.
+- Data traffic was affected. The LIONS consumer in the Nimbus VPC sends its traffic through this path. Its S3 reads timed out at 00:51, and its connections to `sqs.us-east-1.amazonaws.com` timed out until 01:07. It ran normally again by 01:13.
+- `its-security-tgw-traffic-dropped` was in ALARM from 01:07 to 01:10.
+- Limits: the match between the firewall failure and the LIONS timeouts is by time only. The flow logs and PAN-OS logs for this window were not read.
+
 ### HA failovers in CloudTrail (checked 2026-12-12)
 
 Every `DetachNetworkInterface` and `AttachNetworkInterface` pair on the firewalls is the surviving firewall taking the two data ENIs from its peer, called by the firewall's own instance role (the VM-Series HA plugin). There were 14 takeovers from 2026-11-26 to 2026-12-12, in a 16 day window. Findings:

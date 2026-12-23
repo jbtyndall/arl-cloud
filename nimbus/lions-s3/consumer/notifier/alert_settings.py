@@ -20,7 +20,6 @@ class AlertSettings:
     consumer_log_group: str
     destination_bucket_name: str
     time_zone: ZoneInfo
-    source_dead_letter_receive_limit: int
     source_retention_days: int
     log_lookback: timedelta
     failed_file_window: timedelta
@@ -53,7 +52,6 @@ class AlertSettings:
             consumer_log_group=os.environ["CONSUMER_LOG_GROUP"],
             destination_bucket_name=os.environ["DESTINATION_BUCKET_NAME"],
             time_zone=ZoneInfo(os.environ["EMAIL_TIME_ZONE"]),
-            source_dead_letter_receive_limit=int(os.environ["SOURCE_DEAD_LETTER_RECEIVE_LIMIT"]),
             source_retention_days=int(os.environ["SOURCE_RETENTION_DAYS"]),
             log_lookback=timedelta(days=int(os.environ["LOG_LOOKBACK_DAYS"])),
             failed_file_window=timedelta(minutes=int(os.environ["FAILED_FILE_WINDOW_MINUTES"])),

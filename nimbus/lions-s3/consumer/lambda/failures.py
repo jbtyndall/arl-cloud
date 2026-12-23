@@ -5,6 +5,8 @@ from typing import Dict, Iterator, Optional
 
 from botocore.exceptions import ClientError, ConnectionError as BotocoreConnectionError, HTTPClientError
 
+from source_file_missing_error import SourceFileMissingError
+
 MAX_ERROR_TEXT_LENGTH = 500
 FAILING_SYSTEM_ATTRIBUTE = "failing_system"
 UPLOAD_WRAPPED_ERROR_CODE_PATTERN = re.compile(r"An error occurred \((\w+)\)")
@@ -28,6 +30,7 @@ class FailureCategory(str, Enum):
     SOURCE_KEY_REJECTED = "source_key_rejected"
     SOURCE_UNREACHABLE = "source_unreachable"
     DESTINATION_DENIED = "destination_denied"
+    SOURCE_FILE_MISSING = "source_file_missing"
     OTHER = "other"
 
 
@@ -48,6 +51,8 @@ def tag_failures_from(system: FailingSystem) -> Iterator[None]:
 
 
 def classify(error: BaseException) -> FailureCategory:
+    if isinstance(error, SourceFileMissingError):
+        return FailureCategory.SOURCE_FILE_MISSING
     system = getattr(error, FAILING_SYSTEM_ATTRIBUTE, None)
     code = _error_code(error)
     if system == FailingSystem.SECRETS:

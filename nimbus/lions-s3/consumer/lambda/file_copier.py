@@ -8,10 +8,12 @@ from botocore.exceptions import ClientError
 import log_events
 from failures import FailingSystem, tag_failures_from
 from models import CopyResult, SourceFile
+from source_file_missing_error import SourceFileMissingError
 
 SOURCE_VERSION_METADATA_KEY = "source-version-id"
 SOURCE_MODIFIED_METADATA_KEY = "source-last-modified"
 NOT_FOUND_CODES = {"404", "NoSuchKey", "NotFound"}
+MISSING_SOURCE_CODES = {"NoSuchKey", "NoSuchVersion"}
 CHECKSUM_ALGORITHM = "SHA256"
 SKIP_REASON_DESTINATION_IS_CURRENT = "destination_has_same_or_newer"
 
@@ -29,9 +31,7 @@ class FileCopier:
     def copy(self, source_file: SourceFile) -> CopyResult:
         version_arguments = {"VersionId": source_file.version_id} if source_file.version_id else {}
         with tag_failures_from(FailingSystem.SOURCE):
-            source_head = self._source_s3.head_object(
-                Bucket=self._source_bucket_name, Key=source_file.key, **version_arguments
-            )
+            source_head = self._source_head(source_file, version_arguments)
         source_modified = source_head["LastModified"]
         source_size = source_head["ContentLength"]
 
@@ -81,6 +81,26 @@ class FileCopier:
             destination_bucket=self._destination_bucket_name,
         )
         return CopyResult.SAVED
+
+    def _source_head(self, source_file: SourceFile, version_arguments: dict) -> dict:
+        try:
+            return self._source_s3.head_object(
+                Bucket=self._source_bucket_name, Key=source_file.key, **version_arguments
+            )
+        except ClientError as error:
+            if error.response.get("Error", {}).get("Code") in NOT_FOUND_CODES:
+                self._raise_if_source_file_missing(source_file, version_arguments)
+            raise
+
+    def _raise_if_source_file_missing(self, source_file: SourceFile, version_arguments: dict) -> None:
+        try:
+            self._source_s3.get_object(Bucket=self._source_bucket_name, Key=source_file.key, **version_arguments)[
+                "Body"
+            ].close()
+        except ClientError as error:
+            if error.response.get("Error", {}).get("Code") in MISSING_SOURCE_CODES:
+                raise SourceFileMissingError(f"The source no longer has {source_file.key}.") from error
+            raise
 
     @staticmethod
     def _metadata(source_file: SourceFile, source_modified: datetime) -> dict:

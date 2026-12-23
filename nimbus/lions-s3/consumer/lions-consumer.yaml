@@ -14,6 +14,7 @@ Metadata:
           default: LIONS source
         Parameters:
           - SourceQueueUrl
+          - SourceDeadLetterQueueUrl
           - SourceBucketName
           - SourceRegion
           - SourceSecretName
@@ -70,6 +71,10 @@ Parameters:
     Type: String
     Default: https://sqs.us-east-1.amazonaws.com/917675236642/lions-object-events
     Description: URL of the LIONS SQS queue
+  SourceDeadLetterQueueUrl:
+    Type: String
+    Default: https://sqs.us-east-1.amazonaws.com/917675236642/lions-object-events-dlq
+    Description: URL of the LIONS dead-letter queue
   SourceBucketName:
     Type: String
     Default: lions-917675236642-us-east-1-an
@@ -287,6 +292,7 @@ Resources:
       Environment:
         Variables:
           SOURCE_QUEUE_URL: !Ref SourceQueueUrl
+          SOURCE_DEAD_LETTER_QUEUE_URL: !Ref SourceDeadLetterQueueUrl
           SOURCE_BUCKET_NAME: !Ref SourceBucketName
           SOURCE_REGION: !Ref SourceRegion
           SOURCE_SECRET_NAME: !Ref SourceSecretName
@@ -392,7 +398,6 @@ Resources:
           CONSUMER_LOG_GROUP: !Ref FunctionLogGroup
           DESTINATION_BUCKET_NAME: !Ref LandingBucketName
           EMAIL_TIME_ZONE: !Ref AlertsTimeZone
-          SOURCE_DEAD_LETTER_RECEIVE_LIMIT: !Ref SourceDeadLetterReceiveLimit
           SOURCE_RETENTION_DAYS: !Ref SourceRetentionDays
           LOG_LOOKBACK_DAYS: "3"
           FAILED_FILE_WINDOW_MINUTES: "30"

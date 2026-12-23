@@ -1,8 +1,8 @@
 # LIONS file delivery to Nimbus
 
-Last updated: 2026-12-22
+Last updated: 2026-12-23
 
-Status: in operation. The schedule is on since 2026-12-22 (19:27 Eastern), and the backfill is running.
+Status: in operation. The schedule is on since 2026-12-22 (19:27 Eastern). The September 21, September 22 to 30, and December 1 to 21 batches are copied. October is in progress (2026-12-23, 17:10 Eastern). November is not sent yet. The automatic dead-letter retry that this document describes is not deployed yet (2026-12-23).
 
 This document is for the Nimbus team. It explains what the solution does, how to run it, and what it costs. Design history and decisions are in `proposed-design.md`.
 
@@ -96,7 +96,17 @@ Each alarm sends an email from `alerts@aws.arl.psu.edu`. It sends a second email
 | `lions-old-messages` | A message has waited more than 120 hours (5 days) | LIONS deletes old file versions after 7 days. Find out why the copy is behind. Fix it. Tell LIONS if files may be lost |
 | `lions-stalled` | No file was saved for 6 hours while messages are waiting. It does not detect a consumer that does not run | Check that the schedule is on, the key in the secret is current, and the firewall allows LIONS |
 
-LIONS puts a message in its dead-letter queue after 5 failed tries. Nimbus cannot get it back. A failing file reaches that limit in about 1 hour. Fix the cause when the first email arrives.
+LIONS puts a message in its dead-letter queue (`lions-object-events-dlq`) after 5 failed tries. A failing file reaches that limit in about 1 hour. Fix the cause when the first email arrives.
+
+You do not copy those files by hand. Each run of the consumer takes up to 10 dead-letter messages, copies the files, and deletes the messages. A file that still fails is tried again. LIONS removes a message 14 days after it first sent it.
+
+If LIONS no longer has a file, you get one email and the consumer deletes the message. Ask LIONS to send the file again.
+
+To count the dead-letter messages, run this command with the LIONS key.
+
+```
+aws sqs get-queue-attributes --profile lions-consumer --region us-east-1 --queue-url https://sqs.us-east-1.amazonaws.com/917675236642/lions-object-events-dlq --attribute-names ApproximateNumberOfMessages
+```
 
 ### Problems and fixes
 
@@ -107,6 +117,7 @@ LIONS puts a message in its dead-letter queue after 5 failed tries. Nimbus canno
 | The email says LIONS could not be reached | The network or firewall is blocking the connection. Ask NETM |
 | The email says the landing bucket denied access | A permission changed on the landing bucket or its encryption key. Check the bucket policy |
 | Messages pile up but nothing fails | The schedule is off, or runs do not start. No alarm detects this today. Check the rule `lions-schedule` |
+| The email says LIONS no longer has a file | LIONS removed the file or that version of it. Ask LIONS to send it again |
 | A file in the bucket is older than expected | By design. The consumer never replaces a newer version with an older one |
 | No alert email arrives | Open the log group `/aws/lambda/lions-notifier`. An `alert_email_failed` line names the error |
 
@@ -145,7 +156,7 @@ The Nimbus team has not named the owner of this task yet. See "Open items".
 
 ### Test with one file
 
-Use this after a key rotation or a firewall change. It copies the file named in one queue message, then stops. You cannot select the file.
+Use this after a key rotation or a firewall change. It copies the file named in one queue message, then stops. You cannot select the file. This test does not read the dead-letter queue.
 
 ```
 aws lambda invoke --profile <profile> --region us-gov-west-1 --function-name lions-consumer --cli-binary-format raw-in-base64-out --payload '{"max_messages": 1}' --cli-read-timeout 0 result.json

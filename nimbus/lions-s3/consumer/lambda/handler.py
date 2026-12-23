@@ -72,6 +72,7 @@ def _run(event: dict, context) -> dict:
         worker_threads=settings.worker_threads,
         min_seconds_to_receive=settings.min_seconds_to_receive,
         dead_letter_receive_limit=settings.source_dead_letter_receive_limit,
+        dead_letter_queue_url=settings.source_dead_letter_queue_url,
     )
     summary = consumer.run(
         lambda: context.get_remaining_time_in_millis() / MILLISECONDS_PER_SECOND, max_messages=max_messages

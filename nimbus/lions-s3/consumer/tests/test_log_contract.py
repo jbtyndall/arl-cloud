@@ -63,6 +63,7 @@ def build_consumer() -> Consumer:
     queue = MagicMock()
     queue.get_queue_attributes.return_value = {"Attributes": {"ApproximateNumberOfMessages": "2"}}
     queue.receive_message.side_effect = [
+        {},
         {"Messages": [queue_message("m1", GOOD_KEY), queue_message("m2", BAD_KEY)]},
         {},
     ]
@@ -75,6 +76,7 @@ def build_consumer() -> Consumer:
         worker_threads=1,
         min_seconds_to_receive=300,
         dead_letter_receive_limit=5,
+        dead_letter_queue_url="https://queue-dlq",
     )
 
 
@@ -109,6 +111,7 @@ class LogContractTests(unittest.TestCase):
         self.assertEqual(alert_log_reader.RUN_STARTED, log_events.RUN_STARTED)
         self.assertEqual(alert_log_reader.RUN_FINISHED, log_events.RUN_FINISHED)
         self.assertEqual(alert_log_reader.FILE_SAVED, log_events.FILE_SAVED)
+        self.assertEqual(alert_log_reader.DEAD_LETTER_CHECK_FAILED, log_events.DEAD_LETTER_CHECK_FAILED)
 
 
 if __name__ == "__main__":

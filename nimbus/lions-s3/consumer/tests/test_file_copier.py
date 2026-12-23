@@ -8,6 +8,7 @@ from botocore.exceptions import ClientError
 
 from file_copier import SOURCE_MODIFIED_METADATA_KEY, SOURCE_VERSION_METADATA_KEY, FileCopier
 from models import CopyResult, SourceFile
+from source_file_missing_error import SourceFileMissingError
 
 SOURCE_MODIFIED_AT = datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc)
 
@@ -79,6 +80,24 @@ class FileCopierTests(unittest.TestCase):
         copier, source, _ = build_copier(not_found())
         copier.copy(SourceFile("a/b.zip", "v1"))
         self.assertEqual(source.get_object.call_args.kwargs["VersionId"], "v1")
+
+
+class MissingSourceFileTests(unittest.TestCase):
+    def copier_with_source_errors(self, get_code):
+        source = MagicMock()
+        source.head_object.side_effect = ClientError({"Error": {"Code": "404"}}, "HeadObject")
+        source.get_object.side_effect = ClientError({"Error": {"Code": get_code}}, "GetObject")
+        return FileCopier(source, MagicMock(), "source-bucket", "destination-bucket")
+
+    def test_a_missing_key_or_version_is_reported_as_missing(self):
+        for code in ("NoSuchKey", "NoSuchVersion"):
+            with self.subTest(code=code), self.assertRaises(SourceFileMissingError):
+                self.copier_with_source_errors(code).copy(SourceFile("a.zip", "v1"))
+
+    def test_a_missing_bucket_or_a_denied_read_is_not_reported_as_missing(self):
+        for code in ("NoSuchBucket", "AccessDenied"):
+            with self.subTest(code=code), self.assertRaises(ClientError):
+                self.copier_with_source_errors(code).copy(SourceFile("a.zip", "v1"))
 
 
 if __name__ == "__main__":

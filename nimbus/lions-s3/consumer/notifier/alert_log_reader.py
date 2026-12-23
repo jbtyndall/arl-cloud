@@ -7,6 +7,8 @@ from alert_settings import AlertSettings
 
 MESSAGE_FAILED = "message_failed"
 RUN_FAILED = "run_failed"
+DEAD_LETTER_CHECK_FAILED = "dead_letter_check_failed"
+FAILURE_MESSAGES = (MESSAGE_FAILED, RUN_FAILED, DEAD_LETTER_CHECK_FAILED)
 RUN_STARTED = "run_started"
 RUN_FINISHED = "run_finished"
 FILE_SAVED = "file_saved"
@@ -22,7 +24,7 @@ def json_filter_pattern(messages: Iterable[str]) -> str:
     return "{ " + conditions + " }"
 
 
-HISTORY_FILTER_PATTERN = json_filter_pattern([MESSAGE_FAILED, RUN_FAILED, RUN_STARTED, RUN_FINISHED])
+HISTORY_FILTER_PATTERN = json_filter_pattern([*FAILURE_MESSAGES, RUN_STARTED, RUN_FINISHED])
 SAVED_FILES_FILTER_PATTERN = json_filter_pattern([FILE_SAVED])
 
 
@@ -36,7 +38,7 @@ class AlertLogReader:
         saved_recently = self._events(
             alarm_changed_at - self._settings.failed_file_window, now, SAVED_FILES_FILTER_PATTERN
         )
-        failures = [event for event in history if event[1]["message"] in (MESSAGE_FAILED, RUN_FAILED)]
+        failures = [event for event in history if event[1]["message"] in FAILURE_MESSAGES]
         run_starts = [event for event in history if event[1]["message"] == RUN_STARTED]
         run_finishes = [event for event in history if event[1]["message"] == RUN_FINISHED]
         saved_at = {

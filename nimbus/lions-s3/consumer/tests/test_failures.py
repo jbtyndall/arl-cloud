@@ -76,6 +76,7 @@ class MessageFailedLogTests(unittest.TestCase):
         queue.get_queue_attributes.return_value = {"Attributes": {"ApproximateNumberOfMessages": "1"}}
         s3_event = {"Records": [{"s3": {"object": {"key": "a/my file.zip", "versionId": "v1"}}}]}
         queue.receive_message.side_effect = [
+            {},
             {
                 "Messages": [
                     {
@@ -91,7 +92,13 @@ class MessageFailedLogTests(unittest.TestCase):
         copier = MagicMock()
         copier.copy.side_effect = tagged(client_error("InvalidAccessKeyId"), FailingSystem.SOURCE)
         consumer = Consumer(
-            queue, "https://queue", copier, worker_threads=1, min_seconds_to_receive=300, dead_letter_receive_limit=5
+            queue,
+            "https://queue",
+            copier,
+            worker_threads=1,
+            min_seconds_to_receive=300,
+            dead_letter_receive_limit=5,
+            dead_letter_queue_url="https://queue-dlq",
         )
         logs = CapturedLogs()
         self.addCleanup(logs.stop)

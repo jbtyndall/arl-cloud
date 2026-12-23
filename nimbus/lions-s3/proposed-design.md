@@ -1,8 +1,8 @@
 # Proposed design: Nimbus consumer for the LIONS delivery
 
-Last updated: 2026-12-22
+Last updated: 2026-12-23
 
-Status: both stacks are deployed (2026-12-22): `lions-storage` and `lions-consumer`. 74 tests pass. The schedule is on since 2026-12-22 (`ConsumerScheduleState=ENABLED`). The LIONS key is saved in the secret. Test runs of 1 file and 100 files passed before the schedule was turned on. The NETM egress rule (IT-235152) is approved.
+Status: both stacks are deployed (2026-12-22): `lions-storage` and `lions-consumer`. 83 tests pass. The automatic dead-letter retry is built and tested, but not deployed (2026-12-23). The schedule is on since 2026-12-22 (`ConsumerScheduleState=ENABLED`). The LIONS key is saved in the secret. Test runs of 1 file and 100 files passed before the schedule was turned on. The September 21, September 22 to 30, and December 1 to 21 batches are copied. October is in progress (2026-12-23, 17:10 Eastern). At that time, 37,491 messages waited and the dead-letter queue count was 0. The metrics showed no failed files, Lambda errors, or throttles from 02:00 to 17:10 Eastern. November is not sent yet. The NETM egress rule (IT-235152) is approved.
 
 ![Architecture](lions-s3-consumer.png)
 
@@ -74,10 +74,11 @@ Every value an operator may change is a parameter. No change needs a code change
 | `LogRetentionDays` | `365` | Retention for both log groups |
 | `PermissionsBoundaryArn` | empty | Boundary for both Lambda roles. Empty means none |
 | `SourceQueueUrl` | `https://sqs.us-east-1.amazonaws.com/917675236642/lions-object-events` | LIONS queue |
+| `SourceDeadLetterQueueUrl` | `https://sqs.us-east-1.amazonaws.com/917675236642/lions-object-events-dlq` | LIONS dead-letter queue |
 | `SourceBucketName` | `lions-917675236642-us-east-1-an` | LIONS source bucket |
 | `SourceRegion` | `us-east-1` | Region of the LIONS queue and bucket |
 | `SourceSecretName` | `lions/consumer` | Secret that holds the LIONS access key. The stack creates it empty |
-| `SourceDeadLetterReceiveLimit` | `5` | Times LIONS offers a message before its dead-letter queue takes it. LIONS sets it. The consumer warns one try before the limit, and the emails quote it |
+| `SourceDeadLetterReceiveLimit` | `5` | Times LIONS offers a message before its dead-letter queue takes it. LIONS sets it. The consumer warns one try before the limit |
 | `SourceRetentionDays` | `7` | Days LIONS keeps old file versions. LIONS sets it. The old-messages email quotes it |
 | `LandingBucketName` | none | Landing bucket name. The storage stack creates it. Use the same value in both stacks |
 | `LandingBucketKmsKeyArn` | empty | KMS key of the landing bucket. Must match the storage stack. Empty means SSE-S3 |
@@ -132,7 +133,8 @@ Each alarm also sends a second email when it clears.
 - **Duplicates.** Delivery is at least once. The backfill sends some events twice. The landing key is the file key. The Lambda records the source modified time on each saved file. It skips a file when the landing bucket already holds the same or a newer version. A late old version cannot overwrite a newer one. Two workers on the same message write the same file twice. The second write replaces the first with the same content.
 - **Older versions.** An old version that arrives after a newer one is skipped. It never reaches the landing bucket. Only the newest version of a key is guaranteed.
 - **Test messages.** The Lambda deletes `s3:TestEvent` messages without processing them.
-- **Dead-letter limit.** A message that fails 5 times goes to the LIONS dead-letter queue. Nimbus cannot redrive it. A failing message is received again about every 15 minutes, so it reaches the limit in about 1 hour. The Lambda logs a warning at the fourth receive. It uses short network timeouts. It stops a run before the Lambda time limit. It receives a new batch only when at least 320 seconds remain (300 plus the 20-second poll). A run stops when every message in a batch fails, so a fault that affects all files uses few receives. A small queue can still reach the limit in about 1 hour.
+- **Dead-letter limit.** A message that fails 5 times goes to the LIONS dead-letter queue. Since 2026-12-23, the Nimbus key can read and delete messages in that queue (`lions-object-events-dlq`). See "Dead-letter retry". A failing message is received again about every 15 minutes, so it reaches the limit in about 1 hour. The Lambda logs a warning at the fourth receive. It uses short network timeouts. It stops a run before the Lambda time limit. It receives a new batch only when at least 320 seconds remain (300 plus the 20-second poll). A run stops when every message in a batch fails, so a fault that affects all files uses few receives. A small queue can still reach the limit in about 1 hour.
+- **Dead-letter retry.** Each scheduled run first takes up to 10 dead-letter messages and copies the files the same way. It deletes a message after success. A file that fails again stays in the dead-letter queue. SQS keeps the original send time, so a message expires 14 days after LIONS first sent it ([AWS documentation](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html), checked 2026-12-23). If the source no longer has the file, the consumer reports it once and deletes the message. An unreadable dead-letter queue does not stop the main queue, and it fires the failures alarm. A stuck dead-letter file also fires the old-messages alarm after 5 days.
 - **Alarms.** LIONS alerts only on its dead-letter queue. Nimbus watches its own signals: Lambda errors, file failures, no file saved, and the age of the oldest message. The Lambda reads the age from each message sent time. The queue depth comes from `GetQueueAttributes`.
 - **Log format.** The consumer writes one JSON object per log line. The notifier reads the fields by name. A test (`tests/test_log_contract.py`) runs the real consumer and the real notifier reader together, so a field rename breaks a test and not an alert. The logs and metrics use AWS Lambda Powertools. The notifier's CloudWatch filter is a JSON pattern on the `message` field. The pattern passed `aws logs test-metric-filter` on sample lines (2026-12-22).
 - **Dashboard.** The dashboard `lions` shows files saved in 24 hours, files waiting, the oldest waiting message, the LIONS key age, files saved and skipped and messages that failed, over time, consumer runs and errors, and the alarm status. Use it to follow the backfill.
@@ -152,7 +154,7 @@ Each alarm also sends a second email when it clears.
 | Use `ChangeMessageVisibility` for large files | Not used. The queue timeout is 900 seconds. The Lambda limit is 900 seconds. A slow batch can reappear. The duplicate write replaces the file with the same content |
 | Delete `s3:TestEvent` messages without processing | The Lambda does this |
 | Unacknowledged messages reappear after 15 minutes | The next scheduled run retries them |
-| A message fails 5 times, then goes to the LIONS dead-letter queue | The Lambda warns at 4 receives. The failure email names the file |
+| A message fails 5 times, then goes to the LIONS dead-letter queue | The Lambda warns at 4 receives. The failure email names the file. Later runs retry the dead-letter queue |
 | Deleted versions are purged after 7 days | The old-messages alarm fires at 120 hours (5 days). This leaves 2 days to act |
 | Messages expire after 14 days. Current batch due by 2027-01-04 | Three parallel runs, five threads each. The stalled alarm warns if copying stops |
 | HTTPS only | All calls use HTTPS. The security group allows only port 443 |
@@ -168,6 +170,7 @@ Each alarm also sends a second email when it clears.
 | Landing bucket versioning | On by default. Parameter `LandingBucketVersioning` |
 | Retention on the landing bucket | None (2026-12-22). The only lifecycle rule removes incomplete uploads |
 | Run stops on a fully failed batch | Yes (2026-12-22). This protects messages from the LIONS dead-letter queue |
+| Dead-letter files | Retried automatically by each scheduled run. No operator command (2026-12-23) |
 | S3 hostname for LIONS | Regional (`s3.us-east-1.amazonaws.com`), because the firewall rule allows only that name (2026-12-22) |
 | Who reads the data after it lands | Anyone in the Nimbus account, through IAM. No bucket policy beyond TLS-only (2026-12-22) |
 | Older versions that arrive late | Dropped. The landing bucket keeps the newest data for each key (2026-12-22) |
@@ -207,17 +210,24 @@ Verified in the first 25 minutes of the schedule (2026-12-22):
 - Two runs were active at the same time. Together they handled about 150 messages per minute. No failures, errors, or throttles.
 - About 4% of messages were skipped because the file was already saved.
 
+Verified on 2026-12-23 from the metrics and logs:
+
+- The queue reached 0 in the 02:00 Eastern hour. The metrics show 66,916 files saved and 10,522 skipped. Runs that ended with an error are not counted.
+- From 00:51 to 01:07 Eastern, connections to LIONS timed out. The active ARL-ITS firewall failed in the same window and was restarted (see `aws/govcloud/docs/firewall-monitoring.md`).
+- 4 files failed in that window. All 4 were saved on retry at 01:13. No message reached the dead-letter limit on the Nimbus side.
+- `lions-failures` sent a `[PROBLEM]` email at 00:52 and a `[RESOLVED]` email at 02:08.
+
 Verified earlier on 2026-12-22: both stacks deploy, both notifier filter patterns pass `aws logs test-metric-filter`, and the notifier sends email through the shared SES identity.
 
 Not verified:
 
 - The alarms and the dashboard with data over several days.
-- An alert email for a real problem. Only the three `[RESOLVED]` emails from the alarm start have been sent.
 
 Open problems:
 
 - `lions-stalled` does not detect a consumer that does not run. The alarm read `0.0` for hours with no run, so `TreatMissingData: breaching` never applies.
 - A new alarm that goes to `OK` sends a `[RESOLVED]` email.
+- A run that ends with an error writes no run counts. The metrics then show fewer saved and failed files than the real number.
 
 ## History
 

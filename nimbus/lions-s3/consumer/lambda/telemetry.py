@@ -7,7 +7,8 @@ from models import RunSummary
 def add_run_metrics(metrics: Metrics, summary: RunSummary) -> None:
     metrics.add_metric(name="FilesSaved", unit=MetricUnit.Count, value=summary.files_saved)
     metrics.add_metric(name="FilesSkipped", unit=MetricUnit.Count, value=summary.files_skipped)
-    metrics.add_metric(name="MessagesFailed", unit=MetricUnit.Count, value=summary.messages_failed)
+    failures = summary.messages_failed + summary.dead_letter_checks_failed
+    metrics.add_metric(name="MessagesFailed", unit=MetricUnit.Count, value=failures)
     metrics.add_metric(name="QueueDepth", unit=MetricUnit.Count, value=summary.queue_depth)
     if summary.oldest_message_age_seconds is not None:
         metrics.add_metric(

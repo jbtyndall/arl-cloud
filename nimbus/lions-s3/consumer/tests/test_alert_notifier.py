@@ -115,7 +115,18 @@ class EmailContentTests(unittest.TestCase):
         self.assertEqual(content.actions, ["Ask LIONS for a new key."])
         rows = dict(content.detail_groups[0])
         self.assertEqual(rows["File"], "a.zip")
-        self.assertEqual(rows["Tries so far"], "3 of 5. After 5 tries, LIONS stops offering the file.")
+        self.assertEqual(
+            rows["Tries so far"], "3. The transfer stops trying 14 days after LIONS first sent the file."
+        )
+
+    def test_a_missing_file_email_asks_for_the_file_again_and_promises_no_retry(self):
+        report = report_from([message_failed(5, "a.zip", category="source_file_missing", receive_count=6)])
+        content = build_content(AlarmKind.FAILURE, False, alert_settings(), report, ALARM_CHANGED_AT)
+        rows = dict(content.detail_groups[0])
+        self.assertEqual(content.summary_paragraphs, ["A file from LIONS could not be saved."])
+        self.assertEqual(rows["Problem"], "LIONS no longer has this file. It cannot be copied.")
+        self.assertNotIn("Tries so far", rows)
+        self.assertEqual(content.actions, ["Ask LIONS to send this file again."])
 
     def test_destination_problem_names_the_bucket_and_unexpected_error_has_no_action(self):
         denied = build_content(
