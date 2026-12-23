@@ -2,7 +2,7 @@
 
 Last updated: 2026-12-22
 
-Status: both stacks are deployed (2026-12-22) with the schedule off. The LIONS key is saved. The first consumer run has not happened.
+Status: in operation. The schedule is on since 2026-12-22 (19:27 Eastern), and the backfill is running.
 
 This document is for the Nimbus team. It explains what the solution does, how to run it, and what it costs. Design history and decisions are in `proposed-design.md`.
 
@@ -143,6 +143,16 @@ Do steps 1 to 5 before the old key stops working. If you are late, the alarm `li
 
 The Nimbus team has not named the owner of this task yet. See "Open items".
 
+### Test with one file
+
+Use this after a key rotation or a firewall change. It copies the file named in one queue message, then stops. You cannot select the file.
+
+```
+aws lambda invoke --profile <profile> --region us-gov-west-1 --function-name lions-consumer --cli-binary-format raw-in-base64-out --payload '{"max_messages": 1}' --cli-read-timeout 0 result.json
+```
+
+Open `result.json`. A good result shows `"files_saved": 1` or `"files_skipped": 1`, and `"messages_failed": 0`. If it failed, read the log group `/aws/lambda/lions-consumer`.
+
 ### Pause and resume the copy
 
 To pause, run this command. A run that is already working finishes.
@@ -157,7 +167,7 @@ To resume, run this command.
 aws events enable-rule --name lions-schedule --profile <profile> --region us-gov-west-1
 ```
 
-A pause sends no email. The next stack update puts the rule back to its template value.
+A pause sends no email. Do not depend on a stack update to turn the rule on again. Run `enable-rule`.
 
 ### Change the alert recipients
 
@@ -216,7 +226,7 @@ aws cloudformation deploy --profile <profile> --region us-gov-west-1 --stack-nam
 ```
 
 6. Set the LIONS key. See "Set the LIONS key (first time)".
-7. Run step 5 again without `ConsumerScheduleState=DISABLED`. The schedule turns on.
+7. Run step 5 again with `ConsumerScheduleState=ENABLED`. The schedule turns on. Do not only remove the value. The command keeps the last value that you do not pass.
 
 Requirements: the role `ARL-SES-Sender-Alerts` must exist in the account. It does. The deploy needs permission to create IAM roles, because the stack creates two.
 
@@ -234,7 +244,7 @@ Prices come from the AWS Price List for AWS GovCloud (US-West), read on 2026-12-
 - New data after the backfill is about 643 GB and 75,000 files each month. This comes from the December 1 to 21 load (450 GB in 21 days).
 - The landing bucket has no expiry. Nothing is deleted.
 - The consumer runs every 5 minutes. A run with an empty queue lasts about 22 seconds.
-- A busy run copies 5 to 25 MB per second. I did not measure this. The firewall may change it.
+- A busy run copies 5 to 25 MB per second. One test run of 100 files (914 MB) copied 9.8 MB per second, about 1 file per second (2026-12-22).
 - Versioning is on. The estimate does not count extra versions of rewritten files. Their number is not known.
 
 ### Monthly cost without storage

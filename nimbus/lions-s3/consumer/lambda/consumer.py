@@ -1,6 +1,7 @@
+import math
 import time
 from concurrent.futures import ThreadPoolExecutor
-from typing import Callable, List
+from typing import Callable, List, Optional
 
 from aws_lambda_powertools import Logger
 
@@ -34,15 +35,17 @@ class Consumer:
         self._min_seconds_to_receive = min_seconds_to_receive
         self._last_receive_count_before_dead_letter = dead_letter_receive_limit - 1
 
-    def run(self, seconds_remaining: Callable[[], float]) -> RunSummary:
+    def run(self, seconds_remaining: Callable[[], float], max_messages: Optional[int] = None) -> RunSummary:
         summary = RunSummary(queue_depth=self._queue_depth())
         logger.info(log_events.RUN_STARTED, queue_depth=summary.queue_depth)
 
         with ThreadPoolExecutor(max_workers=self._worker_threads) as pool:
-            while seconds_remaining() >= self._min_seconds_to_receive + SQS_MAX_LONG_POLL_SECONDS:
-                messages = self._receive()
+            messages_left = math.inf if max_messages is None else max_messages
+            while messages_left and seconds_remaining() >= self._min_seconds_to_receive + SQS_MAX_LONG_POLL_SECONDS:
+                messages = self._receive(min(SQS_MAX_MESSAGES_PER_RECEIVE, messages_left))
                 if not messages:
                     break
+                messages_left -= len(messages)
                 outcomes = list(pool.map(self._handle_message, messages))
                 self._add_outcomes(summary, outcomes)
                 self._delete_succeeded(summary, outcomes)
@@ -67,10 +70,10 @@ class Consumer:
         )
         return int(attributes["Attributes"]["ApproximateNumberOfMessages"])
 
-    def _receive(self) -> List[dict]:
+    def _receive(self, message_count: int) -> List[dict]:
         response = self._queue.receive_message(
             QueueUrl=self._queue_url,
-            MaxNumberOfMessages=SQS_MAX_MESSAGES_PER_RECEIVE,
+            MaxNumberOfMessages=message_count,
             WaitTimeSeconds=SQS_MAX_LONG_POLL_SECONDS,
             MessageSystemAttributeNames=["SentTimestamp", "ApproximateReceiveCount"],
         )

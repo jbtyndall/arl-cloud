@@ -2,7 +2,7 @@
 
 Last updated: 2026-12-22
 
-Status: both stacks are deployed (2026-12-22): `lions-storage` and `lions-consumer`. 69 tests pass. The schedule is off (`ConsumerScheduleState=DISABLED`). The LIONS key is saved in the secret. The first consumer run has not happened. The NETM egress rule (IT-235152) is approved.
+Status: both stacks are deployed (2026-12-22): `lions-storage` and `lions-consumer`. 74 tests pass. The schedule is on since 2026-12-22 (`ConsumerScheduleState=ENABLED`). The LIONS key is saved in the secret. Test runs of 1 file and 100 files passed before the schedule was turned on. The NETM egress rule (IT-235152) is approved.
 
 ![Architecture](lions-s3-consumer.png)
 
@@ -189,19 +189,35 @@ Each alarm also sends a second email when it clears.
 
 ## Not yet verified
 
-- Fixed in code, not deployed (2026-12-22): the S3 hostname, the stop on a fully failed batch, `s3:AbortMultipartUpload`, and the incomplete upload rule. Tests check the hostname and the stop.
-- **Open problem (found 2026-12-22):** `lions-stalled` does not detect a consumer that does not run. The alarm read `0.0` for hours with no run, so `TreatMissingData: breaching` never applies.
-- **Open problem (found 2026-12-22):** a new alarm that goes to `OK` sends a `[RESOLVED]` email. Three were sent after the deploy.
-- Verified 2026-12-22: the notifier runs on Python 3.14 in GovCloud and sends email through the shared SES identity.
-- The firewall path from the Nimbus VPC. The 2026-12-18 test from the sandbox VPC was reset by the firewall (see `poc-results.md`). The rule is approved and in place (confirmed by John, 2026-12-22).
-- Verified 2026-12-22: both stacks deploy. The `account-regional` bucket setting works. Python 3.14 is accepted for both functions. CloudWatch accepted the dashboard and the three alarms. Both notifier filter patterns work in `aws logs test-metric-filter` on hand-written sample lines.
-- Not verified: the alarm metric math and the dashboard with real data.
-- Uploading a streamed file to the landing bucket with the real boto3 client. The unit tests use fake clients. The source-side calls were tested against the real LIONS bucket.
-- The Secrets Manager and S3 endpoints in the Nimbus VPC. Read on 2026-12-22: the Secrets Manager endpoint security group allows TCP 443 from `10.251.81.0/24` and `10.251.84.0/24`. That covers all three consumer subnets. A real call has not been made.
+Verified by the one-file test run on 2026-12-22 (`{"max_messages": 1}`):
+
+- The consumer package runs on Python 3.14 in GovCloud.
+- The Secrets Manager, SQS, and S3 paths work from the Nimbus VPC, including the firewall rule.
+- One 39 KB file was saved with SSE-S3 and the source metadata. Its queue message was deleted.
+- The six metrics arrived in `lions/consumer` with the dimension `service`.
+
+Verified by the 100-file test run on 2026-12-22:
+
+- 100 files (914 MB, largest 219 MB, 19 over 8 MB) were saved and their messages deleted. No failures.
+- Multipart upload and large transfers through the firewall work.
+- One run with 5 threads copied 9.8 MB per second, about 1 file per second. It used 186 MB of 1024 MB memory.
+
+Verified in the first 25 minutes of the schedule (2026-12-22):
+
+- Two runs were active at the same time. Together they handled about 150 messages per minute. No failures, errors, or throttles.
+- About 4% of messages were skipped because the file was already saved.
+
+Verified earlier on 2026-12-22: both stacks deploy, both notifier filter patterns pass `aws logs test-metric-filter`, and the notifier sends email through the shared SES identity.
+
+Not verified:
+
+- The alarms and the dashboard with data over several days.
 - An alert email for a real problem. Only the three `[RESOLVED]` emails from the alarm start have been sent.
-- The new libraries (Powertools, Jinja2, and tzdata). The install commands are in `README.md`, "Deploy". They built a Linux package set on 2026-12-22 on a workstation, and the zips (2.4 MB and 3.2 MB) deployed. The notifier package runs in Lambda. The consumer package has not run.
-- The metrics now carry the dimension `service`, because Powertools adds it. The alarms and dashboard use it. They have never run in AWS.
-- The first deploy must use `ConsumerScheduleState=DISABLED`. The stack creates the secret empty. An enabled schedule would fail every run until the secret is set.
+
+Open problems:
+
+- `lions-stalled` does not detect a consumer that does not run. The alarm read `0.0` for hours with no run, so `TreatMissingData: breaching` never applies.
+- A new alarm that goes to `OK` sends a `[RESOLVED]` email.
 
 ## History
 

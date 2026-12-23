@@ -91,6 +91,7 @@ The consumer reads its settings from environment variables that the stack sets (
 
 ## Behavior to know
 
+- An invoke event with `max_messages` limits how many messages a run receives. Scheduled events have no limit.
 - The consumer receives a new batch only when at least 320 seconds remain (300 plus the 20-second poll). A message that cannot finish uses up one of its tries.
 - A run stops when every message in a batch fails. `run_finished` is still written.
 - The source S3 client uses the regional hostname in `us-east-1`. The firewall rule allows only that name. `tests/test_handler.py` checks it.

@@ -119,6 +119,18 @@ class ConsumerRunTests(unittest.TestCase):
         summary = consumer.run(lambda: 900)
         self.assertEqual(summary.files_saved, 2)
 
+    def test_receives_no_more_than_the_requested_messages(self):
+        consumer, queue, _ = build_consumer([[message("1")], [message("2")]])
+        summary = consumer.run(lambda: 900, max_messages=1)
+        self.assertEqual(queue.receive_message.call_count, 1)
+        self.assertEqual(queue.receive_message.call_args.kwargs["MaxNumberOfMessages"], 1)
+        self.assertEqual(summary.messages_deleted, 1)
+
+    def test_requests_full_batches_without_a_limit(self):
+        consumer, queue, _ = build_consumer([[message("1")]])
+        consumer.run(lambda: 900)
+        self.assertEqual(queue.receive_message.call_args.kwargs["MaxNumberOfMessages"], 10)
+
     def test_records_the_oldest_message_age(self):
         consumer, _, _ = build_consumer([[message("1")]])
         summary = consumer.run(lambda: 900)

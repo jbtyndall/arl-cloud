@@ -24,6 +24,7 @@ SOURCE_S3_CLIENT_CONFIG = CLIENT_CONFIG.merge(
     Config(signature_version="s3v4", s3={"addressing_style": "virtual", "us_east_1_regional_endpoint": "regional"})
 )
 MILLISECONDS_PER_SECOND = 1000
+MAX_MESSAGES_EVENT_KEY = "max_messages"
 
 logger = Logger()
 metrics = Metrics()
@@ -33,13 +34,21 @@ metrics = Metrics()
 @metrics.log_metrics
 def lambda_handler(event, context):
     try:
-        return _run(context)
+        return _run(event, context)
     except Exception as error:
         logger.error(log_events.RUN_FAILED, **failure_fields(error))
         raise
 
 
-def _run(context) -> dict:
+def _requested_max_messages(event: dict):
+    max_messages = event.get(MAX_MESSAGES_EVENT_KEY)
+    if max_messages is not None and (type(max_messages) is not int or max_messages < 1):
+        raise ValueError(f"{MAX_MESSAGES_EVENT_KEY} must be a whole number of 1 or more, not {max_messages!r}.")
+    return max_messages
+
+
+def _run(event: dict, context) -> dict:
+    max_messages = _requested_max_messages(event)
     settings = Settings.from_environment()
 
     secrets_client = boto3.client("secretsmanager", config=CLIENT_CONFIG)
@@ -64,7 +73,9 @@ def _run(context) -> dict:
         min_seconds_to_receive=settings.min_seconds_to_receive,
         dead_letter_receive_limit=settings.source_dead_letter_receive_limit,
     )
-    summary = consumer.run(lambda: context.get_remaining_time_in_millis() / MILLISECONDS_PER_SECOND)
+    summary = consumer.run(
+        lambda: context.get_remaining_time_in_millis() / MILLISECONDS_PER_SECOND, max_messages=max_messages
+    )
     summary.credentials_age_days = credentials.age_days(datetime.now(timezone.utc))
     add_run_metrics(metrics, summary)
     return {
